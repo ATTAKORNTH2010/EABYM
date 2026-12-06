@@ -2,6 +2,10 @@
 
 Responsive mobile & tablet web application prototype focused on **EA configuration, Master Plan selection, Indicator tuning, Start/Stop control, Notifications, and Admin-only customer registration** (no charts or live market price feeds).
 
+**Live prototype:** https://eabym.vercel.app
+
+> Prototype only: every account, plan, order and notification is mock data kept in browser memory (it resets on reload). Nothing is sent to a server or a broker.
+
 ## Core Flows
 
 - **Login with Automatic Role Detection**
@@ -25,6 +29,13 @@ Responsive mobile & tablet web application prototype focused on **EA configurati
 
 ```bash
 npm install
-npm run dev
-npm run build
+npm run dev     # http://localhost:5173
+npm run build   # type-check, then bundle into dist/
 ```
+
+## Deployment (Vercel)
+
+- The Vercel project `eabym` is connected to this repository.
+- A push or merge to `main` deploys to Production: https://eabym.vercel.app
+- A push to any other branch, or a pull request, gets a Preview deployment (sign-in to Vercel required).
+- Build settings are pinned in `vercel.json`: Framework *Other*, install `npm ci`, build `npm run build`, output `dist`.
