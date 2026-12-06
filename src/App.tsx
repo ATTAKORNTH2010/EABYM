@@ -1,0 +1,64 @@
+import React from 'react';
+import { AdminRegisterView } from './components/admin/AdminRegisterView';
+import { LoginView } from './components/auth/LoginView';
+import { StartBotModal, StopBotModal } from './components/common/StopBotModal';
+import { ToastContainer } from './components/common/ToastContainer';
+import { DashboardView } from './components/dashboard/DashboardView';
+import { AppShell } from './components/layout/AppShell';
+import { NotificationsView } from './components/notifications/NotificationsView';
+import { ProfileView } from './components/profile/ProfileView';
+import { TechnicalView } from './components/technical/TechnicalView';
+import { TradingProvider, useTrading } from './context/TradingContext';
+
+const ActiveView: React.FC = () => {
+  const { activeTab } = useTrading();
+
+  switch (activeTab) {
+    case 'dashboard':
+      return <DashboardView />;
+    case 'technical':
+      return <TechnicalView />;
+    case 'notifications':
+      return <NotificationsView />;
+    case 'profile':
+      return <ProfileView />;
+    case 'admin':
+      return <AdminRegisterView />;
+    default:
+      return <DashboardView />;
+  }
+};
+
+const RootGate: React.FC = () => {
+  const { isAuthenticated } = useTrading();
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <LoginView />
+        <ToastContainer />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <AppShell>
+        <ActiveView />
+      </AppShell>
+      <StopBotModal />
+      <StartBotModal />
+      <ToastContainer />
+    </>
+  );
+};
+
+export function App() {
+  return (
+    <TradingProvider>
+      <RootGate />
+    </TradingProvider>
+  );
+}
+
+export default App;
