@@ -1,0 +1,158 @@
+# ฐานข้อมูล
+
+ข้อมูลของ EABYM อยู่ใน Neon Postgres (สิงคโปร์) 20 ตาราง โครงสร้างทั้งหมดอยู่ใน [db/schema.ts](../db/schema.ts)
+
+> **ตอนนี้หน้าเว็บยังใช้ข้อมูลตัวอย่างในเบราว์เซอร์** ฐานข้อมูลพร้อมแล้ว แต่ API, Login จริง และการเชื่อมต่อ MT4/MT5 เป็นงานส่วนถัดไป
+
+## ข้อมูลแต่ละหน้าอยู่ตารางไหน
+
+### Login
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| อีเมลหรือรหัสสมาชิก, รหัสผ่าน | `users`: `email`, `member_code`, `password_hash` |
+| แยก Admin กับลูกค้า | `users.role` |
+| บัญชีถูกระงับ | `customers.status` |
+| การเข้าสู่ระบบที่ยังใช้อยู่ | `sessions` |
+
+### แถบเมนู
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| ชื่อลูกค้า, บัญชีเทรดที่เลือกได้ | `users`, `trading_accounts` |
+| VPS และค่า ms | `broker_connections` |
+| สถานะ EA, Uptime | `ea_settings`: `status`, `started_at` |
+| ตัวเลขบนกระดิ่ง | นับจาก `notifications` ที่ `read_at` ยังว่าง |
+
+### ภาพรวมพอร์ต
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| แผนที่ใช้อยู่, "มีค่า Config รอซิงค์" | `ea_settings` |
+| Start, Resume, Soft Stop, Stop, ปิดทุกออเดอร์, ปิดออเดอร์นี้ | `ea_commands` |
+| Balance, Margin | `trading_accounts` |
+| กำหนดการเชื่อมต่อโบรกเกอร์: โบรกเกอร์, Server | `trading_accounts`: `broker_id`, `server` |
+| กำหนดการเชื่อมต่อโบรกเกอร์: Password | `broker_connections` (เข้ารหัส) |
+| ออเดอร์ที่เปิดอยู่ | `open_positions` |
+
+### Technical & Plan
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| Plan ที่มีสิทธิ์ใช้งาน | `customer_plan_grants`, `master_plan_versions` |
+| Plan ส่วนตัว | `personal_plans` |
+| ค่า Indicator และ Risk Guard ที่ปรับอยู่ | `ea_settings` แยกตามบัญชีเทรด |
+| ซิงค์ค่าไป EA | `ea_config_snapshots`, `ea_commands` |
+
+### การแจ้งเตือน
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| รายการแจ้งเตือน, อ่านแล้ว | `notifications` แยกตามผู้รับ |
+| ช่องทาง, เงื่อนไข, เกณฑ์, โหมดห้ามรบกวน | `notification_settings` |
+| ชื่อ LINE และ Telegram | `customers`: `line_handle`, `telegram_handle` |
+
+### โปรไฟล์ & บัญชี
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| ชื่อ, อีเมล | `users` |
+| เบอร์โทร, แพ็กเกจ, วันหมดอายุ, KYC, โซนเวลา | `customers`, `package_tiers` |
+| รายชื่อโบรกเกอร์, ประเภทบัญชี, Leverage, Spread, Commission | `brokers` |
+| เพิ่มโบรกเกอร์ | `brokers` ที่ `owner_customer_id` เป็นลูกค้าคนนั้น คนอื่นมองไม่เห็น |
+| สถานะการเชื่อมต่อ, ทดสอบ Ping | `broker_connections`, `ea_commands` |
+| บัญชีเทรด | `trading_accounts` |
+| ประวัติออเดอร์ | `closed_trades` |
+
+### Admin Register
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| ข้อมูลลูกค้าและแพ็กเกจ | `users`, `customers` |
+| โบรกเกอร์และบัญชีเทรดเริ่มต้น | `trading_accounts` |
+| สิทธิ์ Plan | `customer_plan_grants` |
+| Plan ที่ติ๊กให้ตามแพ็กเกจ | `package_tier_plans` |
+| บันทึกภายใน | `customers.notes` ลูกค้าอ่านไม่ได้ |
+| Active / Suspended | `customers.status` |
+
+### Setup Plan Cockpit
+
+| บนหน้าจอ | ที่เก็บ |
+|---|---|
+| BAY 01 ข้อมูล Plan & ตลาด | คอลัมน์ใน `master_plan_versions` |
+| BAY 02 แท่งเทียน, BAY 03 Price Action / MTF | `master_plan_versions.cockpit` |
+| BAY 04 Indicators | `master_plan_versions.indicators` |
+| BAY 05 Risk Gate | `cockpit` ส่วน Lot, ความเสี่ยงต่อไม้ และจำนวนออเดอร์อยู่ใน `default_lot`, `default_risk_percent`, `default_max_orders` |
+| HASH | `master_plan_versions.config_hash` |
+| ลบ Plan | `master_plans.archived_at` |
+
+### ค่าที่ไม่ได้เก็บ
+
+- **คำนวณตอนแสดง:** Equity, Floating P/L, Free Margin, Margin Level, P/L วันนี้, Win Rate, Profit Factor, ระยะเวลาออเดอร์, จำนวนผู้ใช้ Plan
+- **อยู่ในเบราว์เซอร์:** โหมดสี, แท็บที่เปิดอยู่
+- **อยู่ในโค้ด:** คลังความรู้และตัวเลือกใน Cockpit ([knowledgeLibrary.ts](../src/data/knowledgeLibrary.ts)) เพราะไม่มีหน้าไหนแก้ไขได้
+
+ส่วน `engine_logs` (บันทึกการทำงานของ EA) มีตารางแล้ว แต่ยังไม่มีหน้าไหนแสดง
+
+## ใครเข้าถึงอะไรได้
+
+- เบราว์เซอร์ไม่ต่อฐานข้อมูลโดยตรง ทุกอย่างผ่าน `/api`
+- คำสั่งของลูกค้าต้องรันผ่าน `asCustomer()` ใน [db/connect.ts](../db/connect.ts) แล้วฐานข้อมูลจะให้เห็นและแก้ได้เฉพาะข้อมูลของลูกค้าคนนั้น แม้โค้ดจะลืมกรอง กฎทั้งหมดอยู่ใน [0002_customer_access.sql](../db/migrations/0002_customer_access.sql)
+- Login, หน้าของ Admin และ EA ใช้การเชื่อมต่อของเจ้าของฐานข้อมูล ซึ่งข้ามกฎนี้ API จึงต้องตรวจสิทธิ์เอง
+- รหัสผ่านเข้าเว็บเก็บเป็นค่าแฮชที่ย้อนกลับไม่ได้ ([db/password.ts](../db/password.ts))
+- รหัสผ่าน MT4/MT5 เก็บแบบเข้ารหัส AES-256-GCM ลูกค้าตั้งใหม่ได้แต่อ่านกลับไม่ได้ ตอนนี้ยังไม่มีโค้ดส่วนไหนเขียนค่านี้ กุญแจจะสร้างไว้ใน Vercel พร้อมกับ API
+
+## กติกาสำหรับ API
+
+1. `master_plan_versions` แก้ไม่ได้ กดบันทึกใน Cockpit คือเพิ่มแถวใหม่ แถวที่ `revision` สูงสุดคือค่าที่ใช้จริง แล้วปรับ `ea_settings` ของบัญชีที่ใช้แผนนั้นโดยไม่มี Plan ส่วนตัวให้เป็นค่าใหม่ด้วย
+2. ลบ Plan คือใส่ `archived_at` แล้วลบสิทธิ์ ค่าเริ่มต้นของแพ็กเกจ และ Plan ส่วนตัวที่อ้างอิงแผนนั้น ตัวแผนต้องอยู่ต่อเพราะประวัติยังอ้างถึง
+3. เมื่อลูกค้าเสียสิทธิ์ Plan ที่ใช้อยู่ ให้เปลี่ยน `ea_settings` ไปเป็นแผนแรกที่ยังมีสิทธิ์ ถ้าไม่เหลือแผนแล้วให้หยุด EA และลบแถวนั้น
+4. ปุ่มต่าง ๆ เพิ่มคำสั่งใน `ea_commands` เท่านั้น ส่วน `ea_settings.status` เปลี่ยนเมื่อ EA ยืนยันกลับมา
+5. ระงับลูกค้าแล้วต้องลบ `sessions` ของลูกค้าคนนั้นด้วย
+6. ช่วงค่าของ Risk Guard ในฐานข้อมูลตรงกับแถบเลื่อนบนหน้าจอ ถ้าขยายช่วงบนจอต้องแก้ `riskGuardLimits` ใน schema ด้วย
+
+## Production และ Preview
+
+| ฐานข้อมูลบน Neon | ใช้กับ | ข้อมูลข้างใน |
+|---|---|---|
+| `eabym-db-production` | Production | ข้อมูลจริงเท่านั้น |
+| `eabym-db-preview` | Preview ทุก branch และเครื่องนักพัฒนา | ข้อมูลตัวอย่างจากต้นแบบ อีเมลเป็น `customer1@example.com` เป็นต้น |
+
+- ทุกครั้งที่ Vercel build เว็บผ่าน จะรัน migration กับฐานข้อมูลของ environment นั้นต่อทันที ถ้าไม่ผ่าน deployment นั้นไม่ขึ้น และเว็บเดิมทำงานต่อ
+- เปิด `/api/health` ของ deployment ใดก็ได้เพื่อดูว่าต่อกับฐานข้อมูลไหน
+- ข้อมูลตัวอย่างลงฐานข้อมูล Production ไม่ได้ สคริปต์ตรวจป้ายที่ติดไว้กับฐานข้อมูลก่อนเสมอ
+
+## คำสั่ง
+
+ใช้ Node 24.2 ขึ้นไป
+
+```bash
+npx vercel link                  # ครั้งแรกครั้งเดียว เลือกโปรเจกต์ eabym
+npx vercel env pull .env.local   # รหัสเชื่อมต่อของฐานข้อมูล Preview
+
+npm run db:test                  # ตรวจ migration ข้อมูลตัวอย่าง และสิทธิ์ บนฐานข้อมูลชั่วคราว
+npm run db:migrate               # ปรับฐานข้อมูล Preview ให้ตรงกับโค้ด
+npm run db:seed                  # ล้างข้อมูลใน Preview แล้วใส่ข้อมูลตัวอย่างใหม่
+```
+
+## แก้โครงสร้าง
+
+1. แก้ `db/schema.ts` แล้วรัน `npm run db:generate -- --name=ชื่อไฟล์` จะได้ไฟล์ใหม่ใน `db/migrations`
+2. ถ้าเพิ่มตาราง ต้องเขียนกฎสิทธิ์เองในไฟล์จาก `npx drizzle-kit generate --custom --name=ชื่อไฟล์`
+3. รัน `npm run db:test`
+
+- ห้ามแก้ไฟล์ migration ที่ merge แล้ว ให้เพิ่มไฟล์ใหม่
+- การลบหรือเปลี่ยนชื่อคอลัมน์ต้องแยกเป็นสองรอบ ขึ้นโค้ดที่เลิกใช้คอลัมน์ก่อนแล้วค่อยลบ เพราะ migration รันก่อนเว็บใหม่ขึ้น และการ rollback บน Vercel ไม่ย้อนฐานข้อมูล
+
+### migration ถูกข้าม
+
+build จะหยุดพร้อมข้อความ `Skipped ...` เมื่อไฟล์ถูกแก้หลังจากรันไปแล้ว หรือมี branch อื่นรันไฟล์ที่ใหม่กว่าไปก่อน
+
+- ไฟล์ที่ merge แล้ว: คืนค่าเดิม แล้วเขียนส่วนที่แก้เป็นไฟล์ใหม่
+- ไฟล์ที่ยังไม่ merge: ลบแล้วสร้างใหม่ด้วย `npm run db:generate` เพื่อให้เป็นไฟล์ล่าสุด
+- ถ้าฐานข้อมูล Preview ยังค้างของเก่า ให้ล้างใน SQL Editor ของ `eabym-db-preview` (ห้ามทำกับ Production) แล้วรัน `npm run db:migrate` และ `npm run db:seed`
+
+```sql
+DROP SCHEMA public, drizzle CASCADE;
+CREATE SCHEMA public;
+```

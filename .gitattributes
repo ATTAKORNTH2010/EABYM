@@ -1,0 +1,3 @@
+# Each migration is remembered by a hash of its file, so the bytes must be the same everywhere
+db/migrations/** text eol=lf
+db/migrations/meta/** linguist-generated

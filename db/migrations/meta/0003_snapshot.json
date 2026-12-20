@@ -1,0 +1,2843 @@
+{
+  "id": "f6ecbfc7-1cef-4195-b22a-e5411e480df3",
+  "prevId": "0d6f4c36-9533-4e82-8131-e3e0c2c565ce",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.broker_connections": {
+      "name": "broker_connections",
+      "schema": "",
+      "columns": {
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "password_ciphertext": {
+          "name": "password_ciphertext",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_iv": {
+          "name": "password_iv",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_tag": {
+          "name": "password_tag",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_key_version": {
+          "name": "password_key_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_saved_at": {
+          "name": "password_saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "connection_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'disconnected'"
+        },
+        "latency_ms": {
+          "name": "latency_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vps_region": {
+          "name": "vps_region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_heartbeat_at": {
+          "name": "last_heartbeat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "broker_connections_trading_account_id_trading_accounts_id_fk": {
+          "name": "broker_connections_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "broker_connections",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "broker_connections_password_is_encrypted": {
+          "name": "broker_connections_password_is_encrypted",
+          "value": "num_nulls(\"broker_connections\".\"password_ciphertext\", \"broker_connections\".\"password_iv\", \"broker_connections\".\"password_tag\", \"broker_connections\".\"password_key_version\", \"broker_connections\".\"password_saved_at\") in (0, 5) and coalesce(octet_length(\"broker_connections\".\"password_iv\") = 12 and octet_length(\"broker_connections\".\"password_tag\") = 16, true)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.brokers": {
+      "name": "brokers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "owner_customer_id": {
+          "name": "owner_customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "short_code": {
+          "name": "short_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "trading_platform",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "server": {
+          "name": "server",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_type": {
+          "name": "account_type",
+          "type": "broker_account_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "leverage": {
+          "name": "leverage",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commission_per_lot": {
+          "name": "commission_per_lot",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_spread_pips": {
+          "name": "avg_spread_pips",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "brokers_owner_idx": {
+          "name": "brokers_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "brokers_shared_unique": {
+          "name": "brokers_shared_unique",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "platform",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"brokers\".\"owner_customer_id\" is null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "brokers_owner_customer_id_customers_user_id_fk": {
+          "name": "brokers_owner_customer_id_customers_user_id_fk",
+          "tableFrom": "brokers",
+          "columnsFrom": [
+            "owner_customer_id"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "brokers_leverage_positive": {
+          "name": "brokers_leverage_positive",
+          "value": "\"brokers\".\"leverage\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.closed_trades": {
+      "name": "closed_trades",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket": {
+          "name": "ticket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "side": {
+          "name": "side",
+          "type": "order_side",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lot": {
+          "name": "lot",
+          "type": "numeric(10, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "open_price": {
+          "name": "open_price",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stop_loss": {
+          "name": "stop_loss",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "take_profit": {
+          "name": "take_profit",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "swap": {
+          "name": "swap",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "commission": {
+          "name": "commission",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "profit": {
+          "name": "profit",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plan_name": {
+          "name": "plan_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config_hash": {
+          "name": "config_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "close_price": {
+          "name": "close_price",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "close_reason": {
+          "name": "close_reason",
+          "type": "close_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "net_profit": {
+          "name": "net_profit",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "type": "stored",
+            "as": "profit + swap + commission"
+          }
+        }
+      },
+      "indexes": {
+        "closed_trades_closed_idx": {
+          "name": "closed_trades_closed_idx",
+          "columns": [
+            {
+              "expression": "trading_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "closed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "closed_trades_trading_account_id_trading_accounts_id_fk": {
+          "name": "closed_trades_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "closed_trades",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "closed_trades_ticket_unique": {
+          "name": "closed_trades_ticket_unique",
+          "columns": [
+            "trading_account_id",
+            "ticket",
+            "closed_at"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.customer_plan_grants": {
+      "name": "customer_plan_grants",
+      "schema": "",
+      "columns": {
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "master_plan_id": {
+          "name": "master_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "granted_at": {
+          "name": "granted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "customer_plan_grants_plan_idx": {
+          "name": "customer_plan_grants_plan_idx",
+          "columns": [
+            {
+              "expression": "master_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "customer_plan_grants_customer_id_customers_user_id_fk": {
+          "name": "customer_plan_grants_customer_id_customers_user_id_fk",
+          "tableFrom": "customer_plan_grants",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "customer_plan_grants_master_plan_id_master_plans_id_fk": {
+          "name": "customer_plan_grants_master_plan_id_master_plans_id_fk",
+          "tableFrom": "customer_plan_grants",
+          "columnsFrom": [
+            "master_plan_id"
+          ],
+          "tableTo": "master_plans",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "customer_plan_grants_granted_by_users_id_fk": {
+          "name": "customer_plan_grants_granted_by_users_id_fk",
+          "tableFrom": "customer_plan_grants",
+          "columnsFrom": [
+            "granted_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "customer_plan_grants_customer_id_master_plan_id_pk": {
+          "name": "customer_plan_grants_customer_id_master_plan_id_pk",
+          "columns": [
+            "customer_id",
+            "master_plan_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.customers": {
+      "name": "customers",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "package_tier_code": {
+          "name": "package_tier_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "customer_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "subscription_expires_on": {
+          "name": "subscription_expires_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "joined_on": {
+          "name": "joined_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "(now() at time zone 'Asia/Bangkok')::date"
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Bangkok'"
+        },
+        "line_handle": {
+          "name": "line_handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "telegram_handle": {
+          "name": "telegram_handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kyc_verified": {
+          "name": "kyc_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "registered_by": {
+          "name": "registered_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "customers_package_tier_idx": {
+          "name": "customers_package_tier_idx",
+          "columns": [
+            {
+              "expression": "package_tier_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "customers_user_id_users_id_fk": {
+          "name": "customers_user_id_users_id_fk",
+          "tableFrom": "customers",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "customers_package_tier_code_package_tiers_code_fk": {
+          "name": "customers_package_tier_code_package_tiers_code_fk",
+          "tableFrom": "customers",
+          "columnsFrom": [
+            "package_tier_code"
+          ],
+          "tableTo": "package_tiers",
+          "columnsTo": [
+            "code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "customers_registered_by_users_id_fk": {
+          "name": "customers_registered_by_users_id_fk",
+          "tableFrom": "customers",
+          "columnsFrom": [
+            "registered_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ea_commands": {
+      "name": "ea_commands",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "ea_command_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position_ticket": {
+          "name": "position_ticket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config_snapshot_id": {
+          "name": "config_snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "ea_command_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ea_commands_pending_idx": {
+          "name": "ea_commands_pending_idx",
+          "columns": [
+            {
+              "expression": "trading_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"ea_commands\".\"status\" = 'pending'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "ea_commands_trading_account_id_trading_accounts_id_fk": {
+          "name": "ea_commands_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "ea_commands",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_commands_config_snapshot_id_ea_config_snapshots_id_fk": {
+          "name": "ea_commands_config_snapshot_id_ea_config_snapshots_id_fk",
+          "tableFrom": "ea_commands",
+          "columnsFrom": [
+            "config_snapshot_id"
+          ],
+          "tableTo": "ea_config_snapshots",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_commands_requested_by_users_id_fk": {
+          "name": "ea_commands_requested_by_users_id_fk",
+          "tableFrom": "ea_commands",
+          "columnsFrom": [
+            "requested_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ea_commands_close_has_ticket": {
+          "name": "ea_commands_close_has_ticket",
+          "value": "(\"ea_commands\".\"type\" = 'close_position') = (\"ea_commands\".\"position_ticket\" is not null)"
+        },
+        "ea_commands_sync_has_config": {
+          "name": "ea_commands_sync_has_config",
+          "value": "(\"ea_commands\".\"type\" = 'sync_config') = (\"ea_commands\".\"config_snapshot_id\" is not null)"
+        },
+        "ea_commands_finished": {
+          "name": "ea_commands_finished",
+          "value": "(\"ea_commands\".\"status\" = 'pending') = (\"ea_commands\".\"finished_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ea_config_snapshots": {
+      "name": "ea_config_snapshots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plan_version_id": {
+          "name": "plan_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "personal_plan_name": {
+          "name": "personal_plan_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "indicators": {
+          "name": "indicators",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risk_guard": {
+          "name": "risk_guard",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "config_hash": {
+          "name": "config_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ea_config_snapshots_account_idx": {
+          "name": "ea_config_snapshots_account_idx",
+          "columns": [
+            {
+              "expression": "trading_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "ea_config_snapshots_trading_account_id_trading_accounts_id_fk": {
+          "name": "ea_config_snapshots_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "ea_config_snapshots",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_config_snapshots_plan_version_id_master_plan_versions_id_fk": {
+          "name": "ea_config_snapshots_plan_version_id_master_plan_versions_id_fk",
+          "tableFrom": "ea_config_snapshots",
+          "columnsFrom": [
+            "plan_version_id"
+          ],
+          "tableTo": "master_plan_versions",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_config_snapshots_created_by_users_id_fk": {
+          "name": "ea_config_snapshots_created_by_users_id_fk",
+          "tableFrom": "ea_config_snapshots",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ea_settings": {
+      "name": "ea_settings",
+      "schema": "",
+      "columns": {
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "master_plan_id": {
+          "name": "master_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "personal_plan_id": {
+          "name": "personal_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "indicators": {
+          "name": "indicators",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lot_mode": {
+          "name": "lot_mode",
+          "type": "lot_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fixed_lot": {
+          "name": "fixed_lot",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risk_percent_per_trade": {
+          "name": "risk_percent_per_trade",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_daily_loss_percent": {
+          "name": "max_daily_loss_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_drawdown_stop_percent": {
+          "name": "max_drawdown_stop_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_open_orders": {
+          "name": "max_open_orders",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_trades_per_day": {
+          "name": "max_trades_per_day",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_reward_risk": {
+          "name": "min_reward_risk",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_spread_x": {
+          "name": "max_spread_x",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_filter": {
+          "name": "session_filter",
+          "type": "session_filter",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "news_filter_minutes": {
+          "name": "news_filter_minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flat_by": {
+          "name": "flat_by",
+          "type": "flat_by_rule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "has_unsynced_changes": {
+          "name": "has_unsynced_changes",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "synced_config_id": {
+          "name": "synced_config_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "bot_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'stopped'"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ea_settings_plan_idx": {
+          "name": "ea_settings_plan_idx",
+          "columns": [
+            {
+              "expression": "master_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "ea_settings_trading_account_id_trading_accounts_id_fk": {
+          "name": "ea_settings_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "ea_settings",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_settings_master_plan_id_master_plans_id_fk": {
+          "name": "ea_settings_master_plan_id_master_plans_id_fk",
+          "tableFrom": "ea_settings",
+          "columnsFrom": [
+            "master_plan_id"
+          ],
+          "tableTo": "master_plans",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ea_settings_personal_plan_id_personal_plans_id_fk": {
+          "name": "ea_settings_personal_plan_id_personal_plans_id_fk",
+          "tableFrom": "ea_settings",
+          "columnsFrom": [
+            "personal_plan_id"
+          ],
+          "tableTo": "personal_plans",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "ea_settings_synced_config_id_ea_config_snapshots_id_fk": {
+          "name": "ea_settings_synced_config_id_ea_config_snapshots_id_fk",
+          "tableFrom": "ea_settings",
+          "columnsFrom": [
+            "synced_config_id"
+          ],
+          "tableTo": "ea_config_snapshots",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ea_settings_uptime": {
+          "name": "ea_settings_uptime",
+          "value": "(\"ea_settings\".\"status\" = 'stopped') = (\"ea_settings\".\"started_at\" is null)"
+        },
+        "ea_settings_fixed_lot_limit": {
+          "name": "ea_settings_fixed_lot_limit",
+          "value": "\"ea_settings\".\"fixed_lot\" between 0.01 and 1"
+        },
+        "ea_settings_risk_percent_limit": {
+          "name": "ea_settings_risk_percent_limit",
+          "value": "\"ea_settings\".\"risk_percent_per_trade\" between 0.5 and 5"
+        },
+        "ea_settings_daily_loss_limit": {
+          "name": "ea_settings_daily_loss_limit",
+          "value": "\"ea_settings\".\"max_daily_loss_percent\" between 1 and 12"
+        },
+        "ea_settings_drawdown_stop_limit": {
+          "name": "ea_settings_drawdown_stop_limit",
+          "value": "\"ea_settings\".\"max_drawdown_stop_percent\" between 1 and 100"
+        },
+        "ea_settings_open_orders_limit": {
+          "name": "ea_settings_open_orders_limit",
+          "value": "\"ea_settings\".\"max_open_orders\" between 1 and 10"
+        },
+        "ea_settings_trades_per_day_limit": {
+          "name": "ea_settings_trades_per_day_limit",
+          "value": "\"ea_settings\".\"max_trades_per_day\" between 1 and 20"
+        },
+        "ea_settings_reward_risk_limit": {
+          "name": "ea_settings_reward_risk_limit",
+          "value": "\"ea_settings\".\"min_reward_risk\" between 1 and 5"
+        },
+        "ea_settings_spread_limit": {
+          "name": "ea_settings_spread_limit",
+          "value": "\"ea_settings\".\"max_spread_x\" between 1.5 and 4"
+        },
+        "ea_settings_news_filter_choice": {
+          "name": "ea_settings_news_filter_choice",
+          "value": "\"ea_settings\".\"news_filter_minutes\" in (0, 15, 30, 60)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.engine_logs": {
+      "name": "engine_logs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "engine_logs_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "level": {
+          "name": "level",
+          "type": "log_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "logged_at": {
+          "name": "logged_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "engine_logs_account_idx": {
+          "name": "engine_logs_account_idx",
+          "columns": [
+            {
+              "expression": "trading_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "logged_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "engine_logs_trading_account_id_trading_accounts_id_fk": {
+          "name": "engine_logs_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "engine_logs",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.master_plan_versions": {
+      "name": "master_plan_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "master_plan_id": {
+          "name": "master_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_label": {
+          "name": "version_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subtitle": {
+          "name": "subtitle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "master_name": {
+          "name": "master_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "master_badge": {
+          "name": "master_badge",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "style": {
+          "name": "style",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbols": {
+          "name": "symbols",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeframe": {
+          "name": "timeframe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risk_level": {
+          "name": "risk_level",
+          "type": "risk_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_capital_usd": {
+          "name": "min_capital_usd",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "monthly_return_range": {
+          "name": "monthly_return_range",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "win_rate": {
+          "name": "win_rate",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_drawdown": {
+          "name": "max_drawdown",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "profit_factor": {
+          "name": "profit_factor",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_lot": {
+          "name": "default_lot",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_risk_percent": {
+          "name": "default_risk_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_max_orders": {
+          "name": "default_max_orders",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "indicators": {
+          "name": "indicators",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cockpit": {
+          "name": "cockpit",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "config_hash": {
+          "name": "config_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "master_plan_versions_master_plan_id_master_plans_id_fk": {
+          "name": "master_plan_versions_master_plan_id_master_plans_id_fk",
+          "tableFrom": "master_plan_versions",
+          "columnsFrom": [
+            "master_plan_id"
+          ],
+          "tableTo": "master_plans",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "master_plan_versions_created_by_users_id_fk": {
+          "name": "master_plan_versions_created_by_users_id_fk",
+          "tableFrom": "master_plan_versions",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "master_plan_versions_revision_unique": {
+          "name": "master_plan_versions_revision_unique",
+          "columns": [
+            "master_plan_id",
+            "revision"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "master_plan_versions_has_symbol": {
+          "name": "master_plan_versions_has_symbol",
+          "value": "cardinality(\"master_plan_versions\".\"symbols\") > 0"
+        },
+        "master_plan_versions_has_indicator": {
+          "name": "master_plan_versions_has_indicator",
+          "value": "json_array_length(\"master_plan_versions\".\"indicators\") > 0"
+        },
+        "master_plan_versions_min_capital": {
+          "name": "master_plan_versions_min_capital",
+          "value": "\"master_plan_versions\".\"min_capital_usd\" >= 0"
+        },
+        "master_plan_versions_lot_limit": {
+          "name": "master_plan_versions_lot_limit",
+          "value": "\"master_plan_versions\".\"default_lot\" between 0.01 and 1"
+        },
+        "master_plan_versions_risk_limit": {
+          "name": "master_plan_versions_risk_limit",
+          "value": "\"master_plan_versions\".\"default_risk_percent\" between 0.5 and 5"
+        },
+        "master_plan_versions_orders_limit": {
+          "name": "master_plan_versions_orders_limit",
+          "value": "\"master_plan_versions\".\"default_max_orders\" between 1 and 10"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.master_plans": {
+      "name": "master_plans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.notification_settings": {
+      "name": "notification_settings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "web_push": {
+          "name": "web_push",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "line": {
+          "name": "line",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "telegram": {
+          "name": "telegram",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "email": {
+          "name": "email",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "order_opened": {
+          "name": "order_opened",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "order_closed": {
+          "name": "order_closed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "drawdown_warning": {
+          "name": "drawdown_warning",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "margin_low_alert": {
+          "name": "margin_low_alert",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "connection_lost": {
+          "name": "connection_lost",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "master_plan_update": {
+          "name": "master_plan_update",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "daily_summary": {
+          "name": "daily_summary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "drawdown_percent": {
+          "name": "drawdown_percent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "margin_level_percent": {
+          "name": "margin_level_percent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 300
+        },
+        "daily_summary_time": {
+          "name": "daily_summary_time",
+          "type": "time(0)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'22:00'"
+        },
+        "quiet_hours_enabled": {
+          "name": "quiet_hours_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "quiet_hours_start": {
+          "name": "quiet_hours_start",
+          "type": "time(0)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'23:30'"
+        },
+        "quiet_hours_end": {
+          "name": "quiet_hours_end",
+          "type": "time(0)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'07:00'"
+        },
+        "quiet_hours_allow_critical": {
+          "name": "quiet_hours_allow_critical",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_settings_user_id_users_id_fk": {
+          "name": "notification_settings_user_id_users_id_fk",
+          "tableFrom": "notification_settings",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "notification_settings_drawdown_limit": {
+          "name": "notification_settings_drawdown_limit",
+          "value": "\"notification_settings\".\"drawdown_percent\" between 2 and 15"
+        },
+        "notification_settings_margin_limit": {
+          "name": "notification_settings_margin_limit",
+          "value": "\"notification_settings\".\"margin_level_percent\" between 100 and 800"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notifications": {
+      "name": "notifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "recipient_id": {
+          "name": "recipient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "notification_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "severity": {
+          "name": "severity",
+          "type": "notification_severity",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "notifications_recipient_idx": {
+          "name": "notifications_recipient_idx",
+          "columns": [
+            {
+              "expression": "recipient_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "notifications_recipient_id_users_id_fk": {
+          "name": "notifications_recipient_id_users_id_fk",
+          "tableFrom": "notifications",
+          "columnsFrom": [
+            "recipient_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.open_positions": {
+      "name": "open_positions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "trading_account_id": {
+          "name": "trading_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket": {
+          "name": "ticket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "side": {
+          "name": "side",
+          "type": "order_side",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lot": {
+          "name": "lot",
+          "type": "numeric(10, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "open_price": {
+          "name": "open_price",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stop_loss": {
+          "name": "stop_loss",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "take_profit": {
+          "name": "take_profit",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "swap": {
+          "name": "swap",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "commission": {
+          "name": "commission",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "profit": {
+          "name": "profit",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plan_name": {
+          "name": "plan_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config_hash": {
+          "name": "config_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_price": {
+          "name": "current_price",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "open_positions_trading_account_id_trading_accounts_id_fk": {
+          "name": "open_positions_trading_account_id_trading_accounts_id_fk",
+          "tableFrom": "open_positions",
+          "columnsFrom": [
+            "trading_account_id"
+          ],
+          "tableTo": "trading_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "open_positions_ticket_unique": {
+          "name": "open_positions_ticket_unique",
+          "columns": [
+            "trading_account_id",
+            "ticket"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.package_tier_plans": {
+      "name": "package_tier_plans",
+      "schema": "",
+      "columns": {
+        "package_tier_code": {
+          "name": "package_tier_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "master_plan_id": {
+          "name": "master_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "package_tier_plans_package_tier_code_package_tiers_code_fk": {
+          "name": "package_tier_plans_package_tier_code_package_tiers_code_fk",
+          "tableFrom": "package_tier_plans",
+          "columnsFrom": [
+            "package_tier_code"
+          ],
+          "tableTo": "package_tiers",
+          "columnsTo": [
+            "code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "package_tier_plans_master_plan_id_master_plans_id_fk": {
+          "name": "package_tier_plans_master_plan_id_master_plans_id_fk",
+          "tableFrom": "package_tier_plans",
+          "columnsFrom": [
+            "master_plan_id"
+          ],
+          "tableTo": "master_plans",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "package_tier_plans_package_tier_code_master_plan_id_pk": {
+          "name": "package_tier_plans_package_tier_code_master_plan_id_pk",
+          "columns": [
+            "package_tier_code",
+            "master_plan_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.package_tiers": {
+      "name": "package_tiers",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "package_tiers_name_unique": {
+          "name": "package_tiers_name_unique",
+          "columns": [
+            "name"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.personal_plans": {
+      "name": "personal_plans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_version_id": {
+          "name": "base_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "indicators": {
+          "name": "indicators",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lot_mode": {
+          "name": "lot_mode",
+          "type": "lot_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fixed_lot": {
+          "name": "fixed_lot",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risk_percent_per_trade": {
+          "name": "risk_percent_per_trade",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_daily_loss_percent": {
+          "name": "max_daily_loss_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_drawdown_stop_percent": {
+          "name": "max_drawdown_stop_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_open_orders": {
+          "name": "max_open_orders",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_trades_per_day": {
+          "name": "max_trades_per_day",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_reward_risk": {
+          "name": "min_reward_risk",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_spread_x": {
+          "name": "max_spread_x",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_filter": {
+          "name": "session_filter",
+          "type": "session_filter",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "news_filter_minutes": {
+          "name": "news_filter_minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flat_by": {
+          "name": "flat_by",
+          "type": "flat_by_rule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "personal_plans_customer_idx": {
+          "name": "personal_plans_customer_idx",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "personal_plans_customer_id_customers_user_id_fk": {
+          "name": "personal_plans_customer_id_customers_user_id_fk",
+          "tableFrom": "personal_plans",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "personal_plans_base_version_id_master_plan_versions_id_fk": {
+          "name": "personal_plans_base_version_id_master_plan_versions_id_fk",
+          "tableFrom": "personal_plans",
+          "columnsFrom": [
+            "base_version_id"
+          ],
+          "tableTo": "master_plan_versions",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "personal_plans_fixed_lot_limit": {
+          "name": "personal_plans_fixed_lot_limit",
+          "value": "\"personal_plans\".\"fixed_lot\" between 0.01 and 1"
+        },
+        "personal_plans_risk_percent_limit": {
+          "name": "personal_plans_risk_percent_limit",
+          "value": "\"personal_plans\".\"risk_percent_per_trade\" between 0.5 and 5"
+        },
+        "personal_plans_daily_loss_limit": {
+          "name": "personal_plans_daily_loss_limit",
+          "value": "\"personal_plans\".\"max_daily_loss_percent\" between 1 and 12"
+        },
+        "personal_plans_drawdown_stop_limit": {
+          "name": "personal_plans_drawdown_stop_limit",
+          "value": "\"personal_plans\".\"max_drawdown_stop_percent\" between 1 and 100"
+        },
+        "personal_plans_open_orders_limit": {
+          "name": "personal_plans_open_orders_limit",
+          "value": "\"personal_plans\".\"max_open_orders\" between 1 and 10"
+        },
+        "personal_plans_trades_per_day_limit": {
+          "name": "personal_plans_trades_per_day_limit",
+          "value": "\"personal_plans\".\"max_trades_per_day\" between 1 and 20"
+        },
+        "personal_plans_reward_risk_limit": {
+          "name": "personal_plans_reward_risk_limit",
+          "value": "\"personal_plans\".\"min_reward_risk\" between 1 and 5"
+        },
+        "personal_plans_spread_limit": {
+          "name": "personal_plans_spread_limit",
+          "value": "\"personal_plans\".\"max_spread_x\" between 1.5 and 4"
+        },
+        "personal_plans_news_filter_choice": {
+          "name": "personal_plans_news_filter_choice",
+          "value": "\"personal_plans\".\"news_filter_minutes\" in (0, 15, 30, 60)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sessions": {
+      "name": "sessions",
+      "schema": "",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "bytea",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sessions_user_idx": {
+          "name": "sessions_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "sessions_user_id_users_id_fk": {
+          "name": "sessions_user_id_users_id_fk",
+          "tableFrom": "sessions",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sessions_token_is_hashed": {
+          "name": "sessions_token_is_hashed",
+          "value": "octet_length(\"sessions\".\"token_hash\") = 32"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.trading_accounts": {
+      "name": "trading_accounts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "broker_id": {
+          "name": "broker_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "server": {
+          "name": "server",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_number": {
+          "name": "account_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "account_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "account_currency",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'USD'"
+        },
+        "balance": {
+          "name": "balance",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "credit": {
+          "name": "credit",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "margin_used": {
+          "name": "margin_used",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "daily_start_equity": {
+          "name": "daily_start_equity",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "total_deposits": {
+          "name": "total_deposits",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "total_withdrawals": {
+          "name": "total_withdrawals",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "synced_at": {
+          "name": "synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trading_accounts_customer_idx": {
+          "name": "trading_accounts_customer_idx",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "trading_accounts_customer_id_customers_user_id_fk": {
+          "name": "trading_accounts_customer_id_customers_user_id_fk",
+          "tableFrom": "trading_accounts",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "trading_accounts_broker_id_brokers_id_fk": {
+          "name": "trading_accounts_broker_id_brokers_id_fk",
+          "tableFrom": "trading_accounts",
+          "columnsFrom": [
+            "broker_id"
+          ],
+          "tableTo": "brokers",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "trading_accounts_number_unique": {
+          "name": "trading_accounts_number_unique",
+          "columns": [
+            "broker_id",
+            "account_number",
+            "mode"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.users": {
+      "name": "users",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "member_code": {
+          "name": "member_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "user_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "must_change_password": {
+          "name": "must_change_password",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "failed_login_count": {
+          "name": "failed_login_count",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "users_member_code_unique": {
+          "name": "users_member_code_unique",
+          "columns": [
+            "member_code"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "users_member_code_upper": {
+          "name": "users_member_code_upper",
+          "value": "\"users\".\"member_code\" = upper(\"users\".\"member_code\")"
+        },
+        "users_password_is_hashed": {
+          "name": "users_password_is_hashed",
+          "value": "\"users\".\"password_hash\" like '$scrypt$%'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.account_currency": {
+      "name": "account_currency",
+      "schema": "public",
+      "values": [
+        "USD",
+        "USC"
+      ]
+    },
+    "public.account_mode": {
+      "name": "account_mode",
+      "schema": "public",
+      "values": [
+        "real",
+        "demo"
+      ]
+    },
+    "public.bot_status": {
+      "name": "bot_status",
+      "schema": "public",
+      "values": [
+        "running",
+        "paused",
+        "stopped"
+      ]
+    },
+    "public.broker_account_type": {
+      "name": "broker_account_type",
+      "schema": "public",
+      "values": [
+        "Raw Spread",
+        "Standard",
+        "Pro",
+        "Zero"
+      ]
+    },
+    "public.close_reason": {
+      "name": "close_reason",
+      "schema": "public",
+      "values": [
+        "TP",
+        "SL",
+        "Trailing",
+        "Manual",
+        "Signal"
+      ]
+    },
+    "public.connection_status": {
+      "name": "connection_status",
+      "schema": "public",
+      "values": [
+        "connected",
+        "reconnecting",
+        "disconnected"
+      ]
+    },
+    "public.customer_status": {
+      "name": "customer_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "suspended"
+      ]
+    },
+    "public.ea_command_status": {
+      "name": "ea_command_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "done",
+        "failed"
+      ]
+    },
+    "public.ea_command_type": {
+      "name": "ea_command_type",
+      "schema": "public",
+      "values": [
+        "start",
+        "pause",
+        "stop",
+        "stop_and_close_all",
+        "close_position",
+        "sync_config",
+        "test_connection"
+      ]
+    },
+    "public.flat_by_rule": {
+      "name": "flat_by_rule",
+      "schema": "public",
+      "values": [
+        "none",
+        "pre_daily_break",
+        "pre_rollover",
+        "friday_close"
+      ]
+    },
+    "public.log_level": {
+      "name": "log_level",
+      "schema": "public",
+      "values": [
+        "info",
+        "signal",
+        "exec",
+        "warn"
+      ]
+    },
+    "public.lot_mode": {
+      "name": "lot_mode",
+      "schema": "public",
+      "values": [
+        "auto_risk",
+        "fixed"
+      ]
+    },
+    "public.notification_category": {
+      "name": "notification_category",
+      "schema": "public",
+      "values": [
+        "trade",
+        "risk",
+        "system",
+        "master"
+      ]
+    },
+    "public.notification_severity": {
+      "name": "notification_severity",
+      "schema": "public",
+      "values": [
+        "info",
+        "success",
+        "warning",
+        "danger"
+      ]
+    },
+    "public.order_side": {
+      "name": "order_side",
+      "schema": "public",
+      "values": [
+        "BUY",
+        "SELL"
+      ]
+    },
+    "public.risk_level": {
+      "name": "risk_level",
+      "schema": "public",
+      "values": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "public.session_filter": {
+      "name": "session_filter",
+      "schema": "public",
+      "values": [
+        "all",
+        "london_ny",
+        "asian_london"
+      ]
+    },
+    "public.trading_platform": {
+      "name": "trading_platform",
+      "schema": "public",
+      "values": [
+        "MT5",
+        "MT4",
+        "cTrader"
+      ]
+    },
+    "public.user_role": {
+      "name": "user_role",
+      "schema": "public",
+      "values": [
+        "admin",
+        "customer"
+      ]
+    }
+  },
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
