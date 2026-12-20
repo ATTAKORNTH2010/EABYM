@@ -604,7 +604,7 @@ export const MASTER_PLANS: MasterPlan[] = [
         description: 'ตัวกรองเสริม: หลีกเลี่ยงการเปิดออเดอร์ช่วงตลาด Sideway ที่ไม่มีแรงเทรนด์',
         category: 'addon',
         enabled: true,
-        defaultEnabled: false,
+        defaultEnabled: true,
         params: [
           {
             key: 'period',
@@ -1020,7 +1020,7 @@ export const MASTER_PLANS: MasterPlan[] = [
         description: 'ตัวกรองเสริม: ป้องกันสัญญาณหลอกเมื่อเบรกกรอบแต่โมเมนตัมอ่อนแรง',
         category: 'addon',
         enabled: true,
-        defaultEnabled: false,
+        defaultEnabled: true,
         params: [
           { key: 'period', label: 'RSI Period', value: 14, defaultValue: 14, min: 7, max: 24, step: 1 },
           { key: 'overbought', label: 'Max Buy RSI', value: 74, defaultValue: 74, min: 65, max: 85, step: 1 },
