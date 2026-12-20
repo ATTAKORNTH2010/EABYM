@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Award,
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   CheckCircle2,
   Clock,
@@ -14,9 +16,13 @@ import {
   Sliders,
   Sparkles,
   Square,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
+import { FLAT_BY_OPTIONS } from '../../data/knowledgeLibrary';
+import type { FlatByRule } from '../../types/trading';
 import { BotStatusBadge, RiskBadge, formatUptime } from '../common/StatusBadge';
 
 export const TechnicalView: React.FC = () => {
@@ -28,10 +34,16 @@ export const TechnicalView: React.FC = () => {
     allMasterPlans,
     selectedPlan,
     selectPlan,
+    personalPlans,
+    activePersonalPlanId,
+    activePersonalPlan,
+    savePersonalPlan,
+    loadPersonalPlan,
+    deletePersonalPlan,
+    resetToMasterPlan,
     activeIndicators,
     toggleIndicator,
     updateIndicatorParam,
-    resetPlanIndicators,
     isPlanCustomized,
     hasUnsavedTechnicalChanges,
     applyTechnicalConfig,
@@ -48,6 +60,9 @@ export const TechnicalView: React.FC = () => {
   } = useTrading();
 
   const [mobileSection, setMobileSection] = useState<'plan' | 'indicators' | 'risk'>('plan');
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [personalName, setPersonalName] = useState('');
+  const [personalNote, setPersonalNote] = useState('');
 
   const coreIndicators = activeIndicators.filter((i) => i.category === 'core');
   const addonIndicators = activeIndicators.filter((i) => i.category === 'addon');
@@ -64,7 +79,10 @@ export const TechnicalView: React.FC = () => {
             ยังไม่มี Plan ที่ได้รับสิทธิ์ใช้งาน
           </h1>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
-            บัญชีของ <span className="font-semibold text-slate-700 dark:text-slate-200">{activeCustomer.fullName}</span>{' '}
+            บัญชีของ{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {activeCustomer.fullName}
+            </span>{' '}
             ({activeCustomer.id}) ยังไม่ได้รับสิทธิ์ Master Trade Plan จากผู้ดูแลระบบ กรุณาติดต่อ Admin เพื่อเปิดสิทธิ์แผนการเทรด
           </p>
           {role === 'admin' && (
@@ -82,6 +100,28 @@ export const TechnicalView: React.FC = () => {
     );
   }
 
+  const openSavePersonalModal = () => {
+    setPersonalName(
+      activePersonalPlan ? activePersonalPlan.name : `${selectedPlan.name} (สูตรส่วนตัว)`
+    );
+    setPersonalNote(activePersonalPlan?.note ?? '');
+    setSaveModalOpen(true);
+  };
+
+  const handleSaveAsNewPersonal = (e: React.FormEvent) => {
+    e.preventDefault();
+    savePersonalPlan(personalName, personalNote);
+    setSaveModalOpen(false);
+  };
+
+  const handleOverwritePersonal = () => {
+    if (!activePersonalPlan) return;
+    savePersonalPlan(personalName, personalNote, activePersonalPlan.id);
+    setSaveModalOpen(false);
+  };
+
+  const canReset = isPlanCustomized || Boolean(activePersonalPlan) || hasUnsavedTechnicalChanges;
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Start / Stop Engine Master Control Bar */}
@@ -93,9 +133,15 @@ export const TechnicalView: React.FC = () => {
                 ควบคุมกลยุทธ์ & บอท EA (Technical)
               </h1>
               <BotStatusBadge status={botStatus} />
+              {activePersonalPlan && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/35 bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-600 dark:text-violet-300">
+                  <BookmarkCheck className="h-3 w-3" />
+                  Plan ส่วนตัว: {activePersonalPlan.name}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-              แผนปัจจุบัน:{' '}
+              แผนหลัก:{' '}
               <span className="font-semibold text-slate-800 dark:text-slate-200">
                 {selectedPlan.name}
               </span>{' '}
@@ -164,7 +210,44 @@ export const TechnicalView: React.FC = () => {
               }`}
             >
               <Save className="h-4 w-4" />
-              {hasUnsavedTechnicalChanges ? 'บันทึก & ซิงค์ค่า EA' : 'ซิงค์ล่าสุดแล้ว'}
+              {hasUnsavedTechnicalChanges ? 'ซิงค์ค่าไป EA' : 'ซิงค์ล่าสุดแล้ว'}
+            </button>
+          </div>
+        </div>
+
+        {/* User Personal Plan Save / Reset Action Bar */}
+        <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              {activePersonalPlan
+                ? `กำลังใช้ Plan ส่วนตัว "${activePersonalPlan.name}" (อ้างอิง ${selectedPlan.name})`
+                : isPlanCustomized
+                ? `ปรับแต่งค่าเพิ่มจาก Master Plan "${selectedPlan.name}" แล้ว`
+                : `กำลังใช้ค่ามาตรฐานจาก Master Plan "${selectedPlan.name}"`}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              สามารถบันทึกชุด Indicator & Risk Guard ที่ปรับไว้เป็น Plan ส่วนตัว หรือ Reset กลับค่าเริ่มต้นได้ตลอดเวลา
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openSavePersonalModal}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-500 active:scale-[0.98] sm:flex-initial"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              บันทึกเป็น Plan ส่วนตัว
+            </button>
+
+            <button
+              type="button"
+              onClick={resetToMasterPlan}
+              disabled={!canReset}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset กลับค่า Master
             </button>
           </div>
         </div>
@@ -194,12 +277,98 @@ export const TechnicalView: React.FC = () => {
 
       {/* Main Responsive Split Workspace */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* LEFT COLUMN: Entitled Master Trade Plans + Risk Guard */}
+        {/* LEFT COLUMN: Personal Plans + Entitled Master Plans + Risk Guard */}
         <div
           className={`space-y-5 lg:col-span-5 ${
             mobileSection === 'indicators' ? 'hidden lg:block' : 'block'
           }`}
         >
+          {/* User's Saved Personal Plans Section */}
+          {personalPlans.length > 0 && (
+            <section
+              className={`space-y-2.5 rounded-2xl border border-violet-500/30 bg-violet-500/[0.04] p-4 dark:bg-violet-500/[0.06] ${
+                mobileSection === 'risk' ? 'hidden lg:block' : 'block'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <BookmarkCheck className="h-4 w-4 text-violet-500" />
+                  Plan ส่วนตัวของฉัน ({personalPlans.length})
+                </h2>
+                <span className="text-[11px] text-violet-600 dark:text-violet-300">
+                  แตะเพื่อเลือกใช้
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {personalPlans.map((pp) => {
+                  const isActive = activePersonalPlanId === pp.id;
+                  const onCount = pp.indicators.filter((i) => i.enabled).length;
+                  return (
+                    <div
+                      key={pp.id}
+                      className={`rounded-xl border p-3 transition ${
+                        isActive
+                          ? 'border-violet-500 bg-white ring-1 ring-violet-500/40 dark:bg-[#131a2e]'
+                          : 'border-slate-200/80 bg-white/85 hover:border-violet-400/50 dark:border-slate-800 dark:bg-[#111827]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => loadPersonalPlan(pp.id)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
+                              {pp.name}
+                            </span>
+                            <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-300">
+                              ส่วนตัว
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            อ้างอิง: {pp.basePlanName} ({pp.basePlanVersion}) • {onCount} Indicators •
+                            Risk {pp.riskGuard.riskPercentPerTrade}%
+                          </p>
+                          {pp.note && (
+                            <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                              “{pp.note}”
+                            </p>
+                          )}
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isActive ? (
+                            <span className="rounded-lg bg-violet-600 px-2 py-1 text-[10px] font-bold text-white">
+                              ใช้งานอยู่
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => loadPersonalPlan(pp.id)}
+                              className="rounded-lg border border-violet-500/35 px-2 py-1 text-[10px] font-semibold text-violet-600 hover:bg-violet-500/10 dark:text-violet-300"
+                            >
+                              ใช้สูตรนี้
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deletePersonalPlan(pp.id)}
+                            title="ลบ Plan ส่วนตัว"
+                            className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Entitled Master Trade Plans Catalog */}
           <section
             className={`space-y-3 ${mobileSection === 'risk' ? 'hidden lg:block' : 'block'}`}
@@ -222,7 +391,8 @@ export const TechnicalView: React.FC = () => {
 
             <div className="space-y-3">
               {plans.map((plan) => {
-                const isSelected = plan.id === selectedPlan.id;
+                const isSelected = plan.id === selectedPlan.id && !activePersonalPlan;
+                const isBaseOfPersonal = plan.id === selectedPlan.id && Boolean(activePersonalPlan);
                 return (
                   <button
                     key={plan.id}
@@ -231,6 +401,8 @@ export const TechnicalView: React.FC = () => {
                     className={`group w-full rounded-2xl border p-4 text-left transition-all ${
                       isSelected
                         ? 'border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500/40 dark:bg-sky-500/[0.08]'
+                        : isBaseOfPersonal
+                        ? 'border-violet-500/45 bg-violet-500/[0.04]'
                         : 'border-slate-200/80 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#111827] dark:hover:border-slate-700'
                     }`}
                   >
@@ -254,10 +426,14 @@ export const TechnicalView: React.FC = () => {
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition ${
                           isSelected
                             ? 'border-sky-500 bg-sky-500 text-white'
+                            : isBaseOfPersonal
+                            ? 'border-violet-500 bg-violet-500 text-white'
                             : 'border-slate-300 dark:border-slate-700'
                         }`}
                       >
-                        {isSelected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                        {(isSelected || isBaseOfPersonal) && (
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        )}
                       </div>
                     </div>
 
@@ -277,7 +453,7 @@ export const TechnicalView: React.FC = () => {
 
                     <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-900/70">
                       <div>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400">เป้า/เดือน</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">อ้างอิง/เดือน</p>
                         <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                           {plan.monthlyReturnRange}
                         </p>
@@ -296,7 +472,7 @@ export const TechnicalView: React.FC = () => {
                       </div>
                     </div>
 
-                    {isSelected && (
+                    {(isSelected || isBaseOfPersonal) && (
                       <p className="mt-2.5 border-t border-sky-500/20 pt-2.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                         {plan.description}
                       </p>
@@ -306,7 +482,6 @@ export const TechnicalView: React.FC = () => {
               })}
             </div>
 
-            {/* Subtle Entitlement Footer Note */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
               <span className="flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -317,16 +492,16 @@ export const TechnicalView: React.FC = () => {
               {role === 'admin' && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('admin')}
+                  onClick={() => setActiveTab('cockpit')}
                   className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
-                  จัดการสิทธิ์ Plan →
+                  เปิด Cockpit สร้าง/แก้ Plan →
                 </button>
               )}
             </div>
           </section>
 
-          {/* Risk Guard & Money Management */}
+          {/* Risk Guard & Day-Trader Exit Guard */}
           <section
             className={`rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#111827] ${
               mobileSection === 'plan' ? 'hidden lg:block' : 'block'
@@ -339,7 +514,7 @@ export const TechnicalView: React.FC = () => {
                   Risk Guard & การคุมความเสี่ยง
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  เกราะป้องกันพอร์ตอัตโนมัติทำงานร่วมกับ Plan ที่เลือก
+                  เกราะป้องกันพอร์ตอัตโนมัติ (บันทึกคู่กับ Plan ส่วนตัวได้)
                 </p>
               </div>
             </div>
@@ -435,6 +610,42 @@ export const TechnicalView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    R:R ขั้นต่ำ (Exit Planner)
+                  </label>
+                  <select
+                    value={riskGuard.minRewardRisk}
+                    onChange={(e) => updateRiskGuard({ minRewardRisk: Number(e.target.value) })}
+                    className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  >
+                    {[1.0, 1.5, 2.0, 2.5, 3.0].map((r) => (
+                      <option key={r} value={r}>
+                        {r.toFixed(1)}R (BE {((1 / (1 + r)) * 100).toFixed(0)}%)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    เทรดสูงสุดต่อวัน
+                  </label>
+                  <select
+                    value={riskGuard.maxTradesPerDay}
+                    onChange={(e) => updateRiskGuard({ maxTradesPerDay: Number(e.target.value) })}
+                    className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  >
+                    {[2, 3, 4, 6, 8, 10, 15].map((n) => (
+                      <option key={n} value={n}>
+                        {n} ไม้/วัน
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     ออเดอร์เปิดพร้อมกันสูงสุด
                   </label>
                   <select
@@ -467,6 +678,23 @@ export const TechnicalView: React.FC = () => {
                     <option value={60}>±60 นาที</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  เวลาปิดสถานะบังคับ (Flat-by Window)
+                </label>
+                <select
+                  value={riskGuard.flatBy}
+                  onChange={(e) => updateRiskGuard({ flatBy: e.target.value as FlatByRule })}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                >
+                  {FLAT_BY_OPTIONS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -507,9 +735,9 @@ export const TechnicalView: React.FC = () => {
           {/* Compact Active Config Summary Strip */}
           <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-[#111827]">
             <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-900/70">
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">Plan ที่ใช้งาน</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">โหมดแผนปัจจุบัน</p>
               <p className="mt-0.5 truncate text-xs font-bold text-slate-900 dark:text-white">
-                {selectedPlan.name}
+                {activePersonalPlan ? activePersonalPlan.name : selectedPlan.name}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-900/70">
@@ -522,12 +750,18 @@ export const TechnicalView: React.FC = () => {
               <p className="text-[10px] text-slate-500 dark:text-slate-400">สถานะค่า Config</p>
               <p
                 className={`mt-0.5 text-xs font-bold ${
-                  hasUnsavedTechnicalChanges
+                  activePersonalPlan
+                    ? 'text-violet-500'
+                    : hasUnsavedTechnicalChanges
                     ? 'text-amber-500'
                     : 'text-emerald-600 dark:text-emerald-400'
                 }`}
               >
-                {hasUnsavedTechnicalChanges ? 'รอซิงค์ไป EA' : 'ซิงค์แล้ว'}
+                {activePersonalPlan
+                  ? 'Plan ส่วนตัว'
+                  : hasUnsavedTechnicalChanges
+                  ? 'ปรับแต่งรอเซฟ'
+                  : 'ค่า Master'}
               </p>
             </div>
           </div>
@@ -542,10 +776,8 @@ export const TechnicalView: React.FC = () => {
                   </h2>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  ปรับพารามิเตอร์หลักหรือเปิดใช้ตัวกรองเสริมสำหรับแผน{' '}
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    {selectedPlan.name}
-                  </span>
+                  ปรับค่าแล้วกด <strong className="text-violet-500">บันทึกเป็น Plan ส่วนตัว</strong> หรือกด{' '}
+                  <strong>Reset กลับค่า Master</strong> ได้ตลอดเวลา
                 </p>
               </div>
 
@@ -563,8 +795,8 @@ export const TechnicalView: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={resetPlanIndicators}
-                  disabled={!isPlanCustomized}
+                  onClick={resetToMasterPlan}
+                  disabled={!canReset}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <RotateCcw className="h-3 w-3" />
@@ -770,6 +1002,102 @@ export const TechnicalView: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {/* Save as Personal Plan Modal */}
+      {saveModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <form
+            onSubmit={handleSaveAsNewPersonal}
+            className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl dark:border-slate-800 dark:bg-[#111827]"
+          >
+            <div className="mb-4 flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-500">
+                  <BookmarkPlus className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    บันทึกเป็น Plan ส่วนตัว
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    อ้างอิงจาก {selectedPlan.name} ({selectedPlan.version})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSaveModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  ชื่อ Plan ส่วนตัว *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={personalName}
+                  onChange={(e) => setPersonalName(e.target.value)}
+                  placeholder="เช่น Gold Scalper สูตรเสี่ยงต่ำของฉัน"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  โน้ตช่วยจำ (ไม่บังคับ)
+                </label>
+                <input
+                  type="text"
+                  value={personalNote}
+                  onChange={(e) => setPersonalNote(e.target.value)}
+                  placeholder="เช่น เพิ่ม ADX ≥ 25 และตั้ง Risk 1%/ไม้"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+                ค่าที่จะบันทึก: <strong>{activeIndicators.filter((i) => i.enabled).length} Indicators</strong> (
+                {activeIndicators
+                  .filter((i) => i.enabled)
+                  .map((i) => i.code)
+                  .join(', ')}
+                ) • Risk{' '}
+                <strong>
+                  {riskGuard.lotMode === 'auto_risk'
+                    ? `${riskGuard.riskPercentPerTrade}%/ไม้`
+                    : `${riskGuard.fixedLot} Lot`}
+                </strong>{' '}
+                • Max DD <strong>{riskGuard.maxDailyLossPercent}%</strong> • R:R{' '}
+                <strong>{riskGuard.minRewardRisk}R</strong>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              {activePersonalPlan && (
+                <button
+                  type="button"
+                  onClick={handleOverwritePersonal}
+                  className="flex-1 rounded-xl border border-violet-500/40 bg-violet-500/10 py-2.5 text-xs font-bold text-violet-600 hover:bg-violet-500/20 dark:text-violet-300"
+                >
+                  อัปเดตทับสูตรเดิม
+                </button>
+              )}
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-violet-600 py-2.5 text-xs font-bold text-white shadow-md hover:bg-violet-500"
+              >
+                {activePersonalPlan ? 'บันทึกเป็นสูตรใหม่' : 'ยืนยันบันทึก Plan ส่วนตัว'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

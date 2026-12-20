@@ -32,6 +32,7 @@ export const AdminRegisterView: React.FC = () => {
   const {
     role,
     isAdminAccount,
+    setActiveTab,
     exitCustomerPreview,
     logout,
     customers,
@@ -504,6 +505,14 @@ export const AdminRegisterView: React.FC = () => {
                 {allMasterPlans.length})
               </p>
               <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('cockpit')}
+                  className="font-semibold text-indigo-500 hover:underline dark:text-indigo-400"
+                >
+                  + สร้าง Plan ใน Cockpit
+                </button>
+                <span className="text-slate-300 dark:text-slate-700">|</span>
                 <button
                   type="button"
                   onClick={() => setSelectedPlanIds(allMasterPlans.map((p) => p.id))}

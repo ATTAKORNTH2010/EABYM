@@ -1,3 +1,4 @@
+import { createDefaultCockpitPreset } from './knowledgeLibrary';
 import type {
   BrokerConnection,
   CustomerRecord,
@@ -485,6 +486,12 @@ export const MASTER_PLANS: MasterPlan[] = [
     defaultLot: 0.1,
     defaultRiskPercent: 1.5,
     defaultMaxOrders: 4,
+    cockpit: createDefaultCockpitPreset({
+      mtfProfile: 'scalping',
+      minRewardRisk: 1.8,
+      slRule: 'invalidation_atr',
+      flatBy: 'pre_rollover',
+    }),
     indicators: [
       {
         id: 'ind-ema',
@@ -716,6 +723,12 @@ export const MASTER_PLANS: MasterPlan[] = [
     defaultLot: 0.08,
     defaultRiskPercent: 1.0,
     defaultMaxOrders: 3,
+    cockpit: createDefaultCockpitPreset({
+      mtfProfile: 'swing',
+      minRewardRisk: 2.0,
+      slRule: 'swing_hl',
+      flatBy: 'friday_close',
+    }),
     indicators: [
       {
         id: 'ind-ema',
@@ -868,6 +881,13 @@ export const MASTER_PLANS: MasterPlan[] = [
     defaultLot: 0.05,
     defaultRiskPercent: 2.0,
     defaultMaxOrders: 6,
+    cockpit: createDefaultCockpitPreset({
+      mtfProfile: 'standard',
+      rangeMode: true,
+      minRewardRisk: 1.5,
+      slRule: 'opposite_range',
+      flatBy: 'none',
+    }),
     indicators: [
       {
         id: 'ind-bb',
@@ -960,6 +980,12 @@ export const MASTER_PLANS: MasterPlan[] = [
     defaultLot: 0.12,
     defaultRiskPercent: 1.5,
     defaultMaxOrders: 2,
+    cockpit: createDefaultCockpitPreset({
+      mtfProfile: 'scalping',
+      minRewardRisk: 2.0,
+      slRule: 'opposite_range',
+      flatBy: 'pre_daily_break',
+    }),
     indicators: [
       {
         id: 'ind-atr',
@@ -1025,8 +1051,12 @@ export const INITIAL_RISK_GUARD: RiskGuardConfig = {
   maxDailyLossPercent: 4.5,
   maxDrawdownStopPercent: 10.0,
   maxOpenOrders: 4,
+  maxTradesPerDay: 6,
+  minRewardRisk: 1.5,
+  maxSpreadX: 2.5,
   sessionFilter: 'london_ny',
   newsFilterMinutes: 30,
+  flatBy: 'pre_rollover',
 };
 
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [

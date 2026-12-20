@@ -119,3 +119,29 @@ input[type='range'].eabym-slider::-moz-range-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Aviation Cockpit Panel & LED styling */
+.cockpit-bezel {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.cockpit-led-green {
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+}
+
+.cockpit-led-amber {
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+}
+
+.cockpit-led-cyan {
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+}
+
+.cockpit-led-rose {
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.85);
+}
