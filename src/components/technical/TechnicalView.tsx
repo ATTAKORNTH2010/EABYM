@@ -25,6 +25,16 @@ import { FLAT_BY_OPTIONS } from '../../data/knowledgeLibrary';
 import type { FlatByRule } from '../../types/trading';
 import { BotStatusBadge, RiskBadge, formatUptime } from '../common/StatusBadge';
 
+/**
+ * Dropdown choices: the presets plus the plan's own value and the value in use.
+ * Cockpit sliders allow values between presets (e.g. 1.8R), and a <select> with no
+ * matching option shows its first one instead.
+ */
+function dropdownChoices(presets: number[], ...values: (number | undefined)[]): number[] {
+  const known = values.filter((v) => v !== undefined);
+  return [...new Set([...presets, ...known])].sort((a, b) => a - b);
+}
+
 export const TechnicalView: React.FC = () => {
   const {
     role,
@@ -121,6 +131,7 @@ export const TechnicalView: React.FC = () => {
   };
 
   const canReset = isPlanCustomized || Boolean(activePersonalPlan) || hasUnsavedTechnicalChanges;
+  const masterGate = selectedPlan.cockpit?.dayTraderGate;
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -550,14 +561,14 @@ export const TechnicalView: React.FC = () => {
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-600 dark:text-slate-300">ความเสี่ยงต่อออเดอร์</span>
                     <span className="font-mono-num font-bold text-sky-600 dark:text-sky-400">
-                      {riskGuard.riskPercentPerTrade.toFixed(1)}% / ออเดอร์
+                      {riskGuard.riskPercentPerTrade}% / ออเดอร์
                     </span>
                   </div>
                   <input
                     type="range"
                     min={0.5}
                     max={5}
-                    step={0.5}
+                    step={0.25}
                     value={riskGuard.riskPercentPerTrade}
                     onChange={(e) =>
                       updateRiskGuard({ riskPercentPerTrade: parseFloat(e.target.value) })
@@ -617,7 +628,11 @@ export const TechnicalView: React.FC = () => {
                     onChange={(e) => updateRiskGuard({ minRewardRisk: Number(e.target.value) })}
                     className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
-                    {[1.0, 1.5, 2.0, 2.5, 3.0].map((r) => (
+                    {dropdownChoices(
+                      [1.0, 1.5, 2.0, 2.5, 3.0],
+                      masterGate?.minRewardRisk,
+                      riskGuard.minRewardRisk
+                    ).map((r) => (
                       <option key={r} value={r}>
                         {r.toFixed(1)}R (BE {((1 / (1 + r)) * 100).toFixed(0)}%)
                       </option>
@@ -634,7 +649,11 @@ export const TechnicalView: React.FC = () => {
                     onChange={(e) => updateRiskGuard({ maxTradesPerDay: Number(e.target.value) })}
                     className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
-                    {[2, 3, 4, 6, 8, 10, 15].map((n) => (
+                    {dropdownChoices(
+                      [2, 3, 4, 6, 8, 10, 15],
+                      masterGate?.maxTradesPerDay,
+                      riskGuard.maxTradesPerDay
+                    ).map((n) => (
                       <option key={n} value={n}>
                         {n} ไม้/วัน
                       </option>
@@ -653,7 +672,11 @@ export const TechnicalView: React.FC = () => {
                     onChange={(e) => updateRiskGuard({ maxOpenOrders: Number(e.target.value) })}
                     className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
-                    {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                    {dropdownChoices(
+                      [1, 2, 3, 4, 5, 6, 8, 10],
+                      selectedPlan.defaultMaxOrders,
+                      riskGuard.maxOpenOrders
+                    ).map((n) => (
                       <option key={n} value={n}>
                         {n} ออเดอร์
                       </option>
