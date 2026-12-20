@@ -39,9 +39,16 @@ npm run dev     # http://localhost:5173
 npm run build   # type-check, then bundle into dist/
 ```
 
+## Database
+
+The production version keeps its data in Neon Postgres. The tables, access rules and sample data are in place, but **the screens do not use them yet**.
+
+[docs/database.md](docs/database.md) (in Thai) maps every screen to its tables and covers setup, the `db:*` scripts and changing the schema.
+
 ## Deployment (Vercel)
 
 - The Vercel project `eabym` is connected to this repository.
 - A push or merge to `main` deploys to Production: https://eabym.vercel.app
 - A push to any other branch, or a pull request, gets a Preview deployment (sign-in to Vercel required).
-- Build settings are pinned in `vercel.json`: Framework *Other*, install `npm ci`, build `npm run build`, output `dist`.
+- Build settings are pinned in `vercel.json`: Framework *Other*, install `npm ci`, build `npm run build && npm run db:migrate`, output `dist`.
+- Production has its own database. Previews share another one, with sample data.

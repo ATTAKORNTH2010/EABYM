@@ -9,8 +9,7 @@ dist/
 .vercel/
 
 # Environment files
-.env
-.env.*
+.env*
 !.env.example
 
 # Logs
