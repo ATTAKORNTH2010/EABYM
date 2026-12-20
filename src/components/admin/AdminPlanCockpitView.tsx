@@ -291,18 +291,7 @@ export const AdminPlanCockpitView: React.FC = () => {
 
   const isNewMode = draft.editingId === null;
 
-  const configHash = useMemo(
-    () =>
-      computePlanConfigHash({
-        name: draft.name,
-        version: draft.version,
-        symbols: draft.symbols,
-        timeframe: draft.timeframe,
-        indicators: draft.indicators,
-        cockpit: draft.cockpit,
-      }),
-    [draft]
-  );
+  const configHash = useMemo(() => computePlanConfigHash(draft), [draft]);
 
   const breakEvenPct = useMemo(() => {
     const r = draft.cockpit.dayTraderGate.minRewardRisk;

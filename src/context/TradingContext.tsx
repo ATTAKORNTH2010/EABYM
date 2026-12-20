@@ -539,6 +539,19 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, [plans, selectedPlanId]);
 
+  // Load the plan's own Risk Guard whenever the customer or the plan changes: sign-in, customer
+  // preview, revoked plan or Admin edit. activePersonalPlan is left out of the deps on purpose,
+  // so saving or deleting a personal plan keeps the values on screen.
+  useEffect(() => {
+    if (!selectedPlan) return;
+    setRiskGuard(
+      activePersonalPlan
+        ? { ...activePersonalPlan.riskGuard }
+        : defaultRiskGuardForPlan(selectedPlan)
+    );
+    setHasUnsavedTechnicalChanges(false);
+  }, [activeCustomer.id, selectedPlan]);
+
   const setActiveCustomerId = useCallback(
     (customerId: string) => {
       setActiveCustomerIdState(customerId);
