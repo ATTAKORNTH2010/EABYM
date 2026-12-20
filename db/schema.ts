@@ -27,7 +27,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { IndicatorConfig, PlanCockpitPreset, RiskGuardConfig } from '../src/types/trading';
+import type { IndicatorConfig, PlanCockpitPreset } from '../src/types/trading';
 
 // ---------------------------------------------------------------- Column types
 
@@ -112,7 +112,7 @@ const riskGuardColumns = () => ({
   flatBy: flatByRule().notNull(),
 });
 
-/** Same limits as the Risk Guard controls on screen, so no bug can store a riskier value */
+/** Same limits as the Risk Guard controls on screen, so no bug can store or send a riskier value */
 const riskGuardLimits = (
   table: string,
   t: Record<keyof ReturnType<typeof riskGuardColumns>, AnyPgColumn>
@@ -416,14 +416,17 @@ export const eaConfigSnapshots = pgTable(
     /** A copy of the name: the personal plan itself can be renamed or deleted */
     personalPlanName: text(),
     indicators: indicatorList().notNull(),
-    riskGuard: json().$type<RiskGuardConfig>().notNull(),
+    ...riskGuardColumns(),
     configHash: text().notNull(),
     createdBy: uuid()
       .notNull()
       .references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [index('ea_config_snapshots_account_idx').on(t.tradingAccountId, t.createdAt)]
+  (t) => [
+    index('ea_config_snapshots_account_idx').on(t.tradingAccountId, t.createdAt),
+    ...riskGuardLimits('ea_config_snapshots', t),
+  ]
 );
 
 /** One row per trading account: the plan in use, the values on screen and the EA's state */

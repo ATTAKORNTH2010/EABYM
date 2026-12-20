@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { Client } from 'pg';
 import { computePlanConfigHash } from '../src/data/knowledgeLibrary';
 import {
@@ -68,11 +68,12 @@ const REFUSED = '42501'; // no permission, or a row level security rule
 const BREAKS_A_CHECK = '23514';
 const RAISED = 'P0001';
 
-async function assertFails(code: string, query: PromiseLike<unknown>): Promise<void> {
-  await assert.rejects(
-    async () => query,
-    (error: Error) => (error.cause as { code?: string } | undefined)?.code === code
+async function assertFails(code: string, query: PromiseLike<unknown>, what = ''): Promise<void> {
+  const result = await Promise.resolve(query).then(
+    () => 'worked',
+    (error: Error) => (error.cause as { code?: string } | undefined)?.code ?? error.message
   );
+  assert.equal(result, code, what);
 }
 
 const userId = async (memberCode: string) =>
@@ -105,7 +106,9 @@ test('real and sample data stay apart', async () => {
 // Each object is typed as the app's own type, so a new field there fails the type check here until
 // the database has a place for it. Dates are shown as text on screen and are compared separately.
 
-const riskGuard = (row: typeof t.personalPlans.$inferSelect | typeof t.eaSettings.$inferSelect) =>
+const riskGuard = (
+  row: (typeof t.personalPlans | typeof t.eaSettings | typeof t.eaConfigSnapshots)['$inferSelect']
+) =>
   ({
     lotMode: row.lotMode,
     fixedLot: row.fixedLot,
@@ -428,7 +431,7 @@ async function addRows() {
         tradingAccountId: account.id,
         planVersionId: version.id,
         indicators: values.indicators,
-        riskGuard: riskGuard(values),
+        ...riskGuard(values),
         configHash: version.configHash,
         createdBy: id,
       })
@@ -516,10 +519,18 @@ test('secrets cannot be read, not even a customer’s own', async () => {
   );
 });
 
-test('a customer can use their own account', async () => {
+test('a customer can do what the screens offer', async () => {
   const { id, accountId, asSecond } = await second();
   const version = await versionOf('Steady Trend Rider');
   await asSecond(async (tx) => {
+    const [profile] = await tx
+      .select({ name: t.users.fullName, tier: t.packageTiers.name })
+      .from(t.users)
+      .innerJoin(t.customers, eq(t.customers.userId, t.users.id))
+      .innerJoin(t.packageTiers, eq(t.packageTiers.code, t.customers.packageTierCode));
+    const { fullName, tier } = INITIAL_CUSTOMERS.find((c) => c.id === 'EABYM-88455')!;
+    assert.deepEqual(profile, { name: fullName, tier });
+
     const [settings] = await tx.select().from(t.eaSettings);
     const [plan] = await tx
       .insert(t.personalPlans)
@@ -544,9 +555,29 @@ test('a customer can use their own account', async () => {
     const [kept] = await tx.select().from(t.eaSettings);
     assert.deepEqual([kept.personalPlanId, kept.riskPercentPerTrade], [null, 2.25]);
 
-    await tx.execute(
-      sql`insert into ea_commands (trading_account_id, type, requested_by) values (${accountId}, 'start', ${id})`
-    );
+    const [config] = await tx
+      .insert(t.eaConfigSnapshots)
+      .values({
+        tradingAccountId: accountId,
+        planVersionId: version.id,
+        indicators: kept.indicators,
+        ...riskGuard(kept),
+        configHash: 'x',
+        createdBy: id,
+      })
+      .returning();
+    assert.deepEqual(riskGuard(config), riskGuard(kept));
+    await tx.insert(t.eaCommands).values([
+      { tradingAccountId: accountId, type: 'sync_config', configSnapshotId: config.id, requestedBy: id },
+      { tradingAccountId: accountId, type: 'start', requestedBy: id },
+    ]);
+    await tx.insert(t.notifications).values({
+      recipientId: id,
+      category: 'system',
+      severity: 'success',
+      title: 'ทดสอบ',
+      message: '',
+    });
     await tx.update(t.brokerConnections).set({
       passwordCiphertext: Buffer.alloc(8),
       passwordIv: Buffer.alloc(12),
@@ -554,71 +585,114 @@ test('a customer can use their own account', async () => {
       passwordKeyVersion: 1,
       passwordSavedAt: new Date(),
     });
+    const [broker] = await tx
+      .insert(t.brokers)
+      .values({ ownerCustomerId: id, name: 'Vantage', shortCode: 'VA', platform: 'MT5' })
+      .returning();
+    await tx.update(t.tradingAccounts).set({ brokerId: broker.id, server: 'Vantage-Live 3' });
     await tx.update(t.notifications).set({ readAt: new Date() });
+    await tx.update(t.notificationSettings).set({ line: false, drawdownPercent: 6 });
+    await tx.update(t.users).set({ fullName: 'ชื่อใหม่', email: 'new@example.com' });
     await tx.update(t.customers).set({ phone: '000-000-0009' });
   });
 });
 
 test('a customer cannot reach past their own account', async () => {
   const { id, accountId, asSecond } = await second();
+  const otherId = await userId('EABYM-88421');
   const [other] = await db
     .select()
     .from(t.tradingAccounts)
-    .where(eq(t.tradingAccounts.customerId, await userId('EABYM-88421')));
-  const gold = await versionOf('Gold Scalper Pro');
-  const [settings] = await db.select().from(t.eaSettings);
+    .innerJoin(t.personalPlans, eq(t.personalPlans.customerId, t.tradingAccounts.customerId))
+    .innerJoin(t.brokers, eq(t.brokers.ownerCustomerId, t.tradingAccounts.customerId))
+    .innerJoin(t.eaConfigSnapshots, eq(t.eaConfigSnapshots.tradingAccountId, t.tradingAccounts.id))
+    .where(eq(t.tradingAccounts.customerId, otherId));
 
   // Another customer's row is not there to change
   const changed = await asSecond((tx) =>
     tx
       .update(t.tradingAccounts)
       .set({ server: 'x' })
-      .where(eq(t.tradingAccounts.id, other.id))
+      .where(eq(t.tradingAccounts.id, other.trading_accounts.id))
       .returning({ id: t.tradingAccounts.id })
   );
   assert.deepEqual(changed, []);
 
-  await assertFails(REFUSED, asSecond((tx) => tx.update(t.tradingAccounts).set({ balance: 1e6 })));
-  await assertFails(REFUSED, asSecond((tx) => tx.update(t.customers).set({ status: 'active' })));
-  await assertFails(
-    REFUSED,
-    asSecond((tx) => tx.insert(t.customerPlanGrants).values({ customerId: id, masterPlanId: gold.masterPlanId }))
-  );
-  await assertFails(
-    REFUSED,
-    asSecond((tx) => tx.update(t.eaSettings).set({ masterPlanId: gold.masterPlanId }))
-  );
-  await assertFails(
-    REFUSED,
-    asSecond((tx) =>
-      tx.insert(t.personalPlans).values({ ...settings, customerId: id, baseVersionId: gold.id, name: 'x' })
-    )
-  );
-  await assertFails(
-    REFUSED,
-    asSecond((tx) =>
-      tx.insert(t.brokers).values({ name: 'For everybody', shortCode: 'X', platform: 'MT5' })
-    )
-  );
-  for (const [account, requestedBy] of [
-    [other.id, id],
-    [accountId, other.customerId],
-  ]) {
-    await assertFails(
-      REFUSED,
-      asSecond((tx) =>
-        tx.execute(
-          sql`insert into ea_commands (trading_account_id, type, requested_by) values (${account}, 'start', ${requestedBy})`
-        )
-      )
-    );
+  const notGranted = await versionOf('Gold Scalper Pro');
+  const plan = { ...other.personal_plans, id: undefined, customerId: id };
+  const config = {
+    ...other.ea_config_snapshots,
+    id: undefined,
+    tradingAccountId: accountId,
+    createdBy: id,
+  };
+  const command = { tradingAccountId: accountId, type: 'start', requestedBy: id } as const;
+  const note = { category: 'system', severity: 'info', title: 'x', message: '' } as const;
+
+  const attempts: Record<string, (tx: Transaction) => PromiseLike<unknown>> = {
+    'own role': (tx) => tx.update(t.users).set({ role: 'admin' }),
+    'own balance': (tx) => tx.update(t.tradingAccounts).set({ balance: 1e6 }),
+    'own suspension': (tx) => tx.update(t.customers).set({ status: 'active' }),
+    'own plan rights': (tx) =>
+      tx
+        .insert(t.customerPlanGrants)
+        .values({ customerId: id, masterPlanId: notGranted.masterPlanId }),
+    'state of the EA': (tx) =>
+      tx.update(t.eaSettings).set({ status: 'running', startedAt: new Date() }),
+    'state of the connection': (tx) => tx.update(t.brokerConnections).set({ status: 'connected' }),
+    'plan without rights': (tx) =>
+      tx.update(t.eaSettings).set({ masterPlanId: notGranted.masterPlanId }),
+    'personal plan of another': (tx) =>
+      tx.update(t.eaSettings).set({ personalPlanId: other.personal_plans.id }),
+    'personal plan for another': (tx) =>
+      tx.insert(t.personalPlans).values({ ...plan, customerId: otherId }),
+    'personal plan from a plan without rights': (tx) =>
+      tx.insert(t.personalPlans).values({ ...plan, baseVersionId: notGranted.id }),
+    'broker of another': (tx) => tx.update(t.tradingAccounts).set({ brokerId: other.brokers.id }),
+    'broker for everybody': (tx) =>
+      tx.insert(t.brokers).values({ name: 'x', shortCode: 'X', platform: 'MT5' }),
+    'config for another': (tx) =>
+      tx
+        .insert(t.eaConfigSnapshots)
+        .values({ ...config, tradingAccountId: other.trading_accounts.id }),
+    'config from a plan without rights': (tx) =>
+      tx.insert(t.eaConfigSnapshots).values({ ...config, planVersionId: notGranted.id }),
+    'config signed by another': (tx) =>
+      tx.insert(t.eaConfigSnapshots).values({ ...config, createdBy: otherId }),
+    'command for another': (tx) =>
+      tx.insert(t.eaCommands).values({ ...command, tradingAccountId: other.trading_accounts.id }),
+    'command signed by another': (tx) =>
+      tx.insert(t.eaCommands).values({ ...command, requestedBy: otherId }),
+    'command with the config of another': (tx) =>
+      tx.insert(t.eaCommands).values({
+        ...command,
+        type: 'sync_config',
+        configSnapshotId: other.ea_config_snapshots.id,
+      }),
+    'command marked as done': (tx) =>
+      tx.insert(t.eaCommands).values({ ...command, status: 'done', finishedAt: new Date() }),
+    'text of a notification': (tx) => tx.update(t.notifications).set({ title: 'x' }),
+    'notification for another': (tx) =>
+      tx.insert(t.notifications).values({ ...note, recipientId: otherId }),
+  };
+  for (const [what, attempt] of Object.entries(attempts)) {
+    await assertFails(REFUSED, asSecond(async (tx) => attempt(tx)), what);
   }
 });
 
 // ---------------------------------------------------------------- What the database refuses
 
 test('values outside the limits on screen, readable passwords and rewritten history', async () => {
+  const { accountId } = await second();
+  const [config] = await db
+    .select()
+    .from(t.eaConfigSnapshots)
+    .where(eq(t.eaConfigSnapshots.tradingAccountId, accountId));
   await assertFails(BREAKS_A_CHECK, db.update(t.eaSettings).set({ riskPercentPerTrade: 5.25 }));
+  await assertFails(
+    BREAKS_A_CHECK,
+    db.insert(t.eaConfigSnapshots).values({ ...config, id: undefined, riskPercentPerTrade: 5.25 })
+  );
   await assertFails(BREAKS_A_CHECK, db.update(t.eaSettings).set({ status: 'running' })); // no start time
   await assertFails(BREAKS_A_CHECK, db.update(t.users).set({ passwordHash: '123456' }));
   await assertFails(

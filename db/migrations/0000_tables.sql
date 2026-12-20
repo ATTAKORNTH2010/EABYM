@@ -114,10 +114,30 @@ CREATE TABLE "ea_config_snapshots" (
 	"plan_version_id" uuid NOT NULL,
 	"personal_plan_name" text,
 	"indicators" json NOT NULL,
-	"risk_guard" json NOT NULL,
+	"lot_mode" "lot_mode" NOT NULL,
+	"fixed_lot" numeric(7, 2) NOT NULL,
+	"risk_percent_per_trade" numeric(7, 2) NOT NULL,
+	"max_daily_loss_percent" numeric(7, 2) NOT NULL,
+	"max_drawdown_stop_percent" numeric(7, 2) NOT NULL,
+	"max_open_orders" smallint NOT NULL,
+	"max_trades_per_day" smallint NOT NULL,
+	"min_reward_risk" numeric(7, 2) NOT NULL,
+	"max_spread_x" numeric(7, 2) NOT NULL,
+	"session_filter" "session_filter" NOT NULL,
+	"news_filter_minutes" smallint NOT NULL,
+	"flat_by" "flat_by_rule" NOT NULL,
 	"config_hash" text NOT NULL,
 	"created_by" uuid NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "ea_config_snapshots_fixed_lot_limit" CHECK ("ea_config_snapshots"."fixed_lot" between 0.01 and 1),
+	CONSTRAINT "ea_config_snapshots_risk_percent_limit" CHECK ("ea_config_snapshots"."risk_percent_per_trade" between 0.5 and 5),
+	CONSTRAINT "ea_config_snapshots_daily_loss_limit" CHECK ("ea_config_snapshots"."max_daily_loss_percent" between 1 and 12),
+	CONSTRAINT "ea_config_snapshots_drawdown_stop_limit" CHECK ("ea_config_snapshots"."max_drawdown_stop_percent" between 1 and 100),
+	CONSTRAINT "ea_config_snapshots_open_orders_limit" CHECK ("ea_config_snapshots"."max_open_orders" between 1 and 10),
+	CONSTRAINT "ea_config_snapshots_trades_per_day_limit" CHECK ("ea_config_snapshots"."max_trades_per_day" between 1 and 20),
+	CONSTRAINT "ea_config_snapshots_reward_risk_limit" CHECK ("ea_config_snapshots"."min_reward_risk" between 1 and 5),
+	CONSTRAINT "ea_config_snapshots_spread_limit" CHECK ("ea_config_snapshots"."max_spread_x" between 1.5 and 4),
+	CONSTRAINT "ea_config_snapshots_news_filter_choice" CHECK ("ea_config_snapshots"."news_filter_minutes" in (0, 15, 30, 60))
 );
 --> statement-breakpoint
 CREATE TABLE "ea_settings" (

@@ -91,15 +91,19 @@ CREATE POLICY own ON trading_accounts TO eabym_customer
 -- The MT4/MT5 password can be set but not read back, not even encrypted
 GRANT
   SELECT (trading_account_id, password_saved_at, status, latency_ms, vps_region, last_heartbeat_at),
-  INSERT (trading_account_id, password_ciphertext, password_iv, password_tag, password_key_version,
-    password_saved_at),
   UPDATE (password_ciphertext, password_iv, password_tag, password_key_version, password_saved_at)
   ON broker_connections TO eabym_customer;--> statement-breakpoint
 CREATE POLICY own_account ON broker_connections TO eabym_customer
   USING (trading_account_id IN (SELECT id FROM trading_accounts));--> statement-breakpoint
 
--- EA: choose a granted plan, sync it, send commands
-GRANT SELECT, INSERT, UPDATE ON ea_settings TO eabym_customer;--> statement-breakpoint
+-- EA: choose a granted plan, tune it, sync it, send commands. Its state only changes through the EA.
+GRANT
+  SELECT,
+  UPDATE (master_plan_id, personal_plan_id, indicators, lot_mode, fixed_lot, risk_percent_per_trade,
+    max_daily_loss_percent, max_drawdown_stop_percent, max_open_orders, max_trades_per_day,
+    min_reward_risk, max_spread_x, session_filter, news_filter_minutes, flat_by,
+    has_unsynced_changes)
+  ON ea_settings TO eabym_customer;--> statement-breakpoint
 CREATE POLICY own_account ON ea_settings TO eabym_customer
   USING (trading_account_id IN (SELECT id FROM trading_accounts))
   WITH CHECK (
@@ -117,16 +121,14 @@ CREATE POLICY own_account ON ea_config_snapshots TO eabym_customer
     AND created_by = current_customer_id()
   );--> statement-breakpoint
 
-GRANT
-  SELECT,
-  INSERT (trading_account_id, type, position_ticket, config_snapshot_id, requested_by)
-  ON ea_commands TO eabym_customer;--> statement-breakpoint
+GRANT SELECT, INSERT ON ea_commands TO eabym_customer;--> statement-breakpoint
 CREATE POLICY own_account ON ea_commands TO eabym_customer
   USING (trading_account_id IN (SELECT id FROM trading_accounts))
   WITH CHECK (
     trading_account_id IN (SELECT id FROM trading_accounts)
     AND (config_snapshot_id IS NULL OR config_snapshot_id IN (SELECT id FROM ea_config_snapshots))
     AND requested_by = current_customer_id()
+    AND status = 'pending'
   );--> statement-breakpoint
 
 -- Written by the EA, read by the customer
@@ -138,7 +140,7 @@ CREATE POLICY own_account ON open_positions TO eabym_customer
 CREATE POLICY own_account ON closed_trades TO eabym_customer
   USING (trading_account_id IN (SELECT id FROM trading_accounts));--> statement-breakpoint
 
-GRANT SELECT, UPDATE (read_at) ON notifications TO eabym_customer;--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE (read_at) ON notifications TO eabym_customer;--> statement-breakpoint
 CREATE POLICY own ON notifications TO eabym_customer USING (recipient_id = current_customer_id());--> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON notification_settings TO eabym_customer;--> statement-breakpoint
+GRANT SELECT, UPDATE ON notification_settings TO eabym_customer;--> statement-breakpoint
 CREATE POLICY own ON notification_settings TO eabym_customer USING (user_id = current_customer_id());

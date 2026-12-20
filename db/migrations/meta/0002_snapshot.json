@@ -1,6 +1,6 @@
 {
-  "id": "0d6f4c36-9533-4e82-8131-e3e0c2c565ce",
-  "prevId": "d09e8e7c-f95b-4a35-9ca3-2f51c0066df1",
+  "id": "9bbf755f-be89-4be0-b16d-323b7e2e3d59",
+  "prevId": "6fd8d72e-c261-4f0d-832a-9082edca98f9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -857,9 +857,78 @@
           "primaryKey": false,
           "notNull": true
         },
-        "risk_guard": {
-          "name": "risk_guard",
-          "type": "json",
+        "lot_mode": {
+          "name": "lot_mode",
+          "type": "lot_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fixed_lot": {
+          "name": "fixed_lot",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risk_percent_per_trade": {
+          "name": "risk_percent_per_trade",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_daily_loss_percent": {
+          "name": "max_daily_loss_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_drawdown_stop_percent": {
+          "name": "max_drawdown_stop_percent",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_open_orders": {
+          "name": "max_open_orders",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_trades_per_day": {
+          "name": "max_trades_per_day",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_reward_risk": {
+          "name": "min_reward_risk",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_spread_x": {
+          "name": "max_spread_x",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_filter": {
+          "name": "session_filter",
+          "type": "session_filter",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "news_filter_minutes": {
+          "name": "news_filter_minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flat_by": {
+          "name": "flat_by",
+          "type": "flat_by_rule",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
@@ -950,7 +1019,44 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "ea_config_snapshots_fixed_lot_limit": {
+          "name": "ea_config_snapshots_fixed_lot_limit",
+          "value": "\"ea_config_snapshots\".\"fixed_lot\" between 0.01 and 1"
+        },
+        "ea_config_snapshots_risk_percent_limit": {
+          "name": "ea_config_snapshots_risk_percent_limit",
+          "value": "\"ea_config_snapshots\".\"risk_percent_per_trade\" between 0.5 and 5"
+        },
+        "ea_config_snapshots_daily_loss_limit": {
+          "name": "ea_config_snapshots_daily_loss_limit",
+          "value": "\"ea_config_snapshots\".\"max_daily_loss_percent\" between 1 and 12"
+        },
+        "ea_config_snapshots_drawdown_stop_limit": {
+          "name": "ea_config_snapshots_drawdown_stop_limit",
+          "value": "\"ea_config_snapshots\".\"max_drawdown_stop_percent\" between 1 and 100"
+        },
+        "ea_config_snapshots_open_orders_limit": {
+          "name": "ea_config_snapshots_open_orders_limit",
+          "value": "\"ea_config_snapshots\".\"max_open_orders\" between 1 and 10"
+        },
+        "ea_config_snapshots_trades_per_day_limit": {
+          "name": "ea_config_snapshots_trades_per_day_limit",
+          "value": "\"ea_config_snapshots\".\"max_trades_per_day\" between 1 and 20"
+        },
+        "ea_config_snapshots_reward_risk_limit": {
+          "name": "ea_config_snapshots_reward_risk_limit",
+          "value": "\"ea_config_snapshots\".\"min_reward_risk\" between 1 and 5"
+        },
+        "ea_config_snapshots_spread_limit": {
+          "name": "ea_config_snapshots_spread_limit",
+          "value": "\"ea_config_snapshots\".\"max_spread_x\" between 1.5 and 4"
+        },
+        "ea_config_snapshots_news_filter_choice": {
+          "name": "ea_config_snapshots_news_filter_choice",
+          "value": "\"ea_config_snapshots\".\"news_filter_minutes\" in (0, 15, 30, 60)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.ea_settings": {
