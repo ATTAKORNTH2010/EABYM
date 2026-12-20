@@ -686,15 +686,25 @@ export function instantiateIndicatorFromTemplate(
 /**
  * Deterministic lightweight config fingerprint hash (from day-trader-skill §5.2 #14).
  * Covers the plan, indicator values and Risk Guard as set right now, saved or not.
+ * Symbols, patterns and indicators are sorted first: the order they were switched on in does not
+ * change the plan, so it must not change the hash.
  */
 export function computePlanConfigHash(plan: Partial<MasterPlan>): string {
   const raw = JSON.stringify({
     n: plan.name,
     v: plan.version,
-    s: plan.symbols,
+    s: plan.symbols && [...plan.symbols].sort(),
     tf: plan.timeframe,
-    i: plan.indicators?.map((x) => [x.id, x.category, x.enabled, x.params.map((p) => p.value)]),
-    c: plan.cockpit,
+    i: plan.indicators
+      ?.map((x) => JSON.stringify([x.id, x.category, x.enabled, x.params.map((p) => p.value)]))
+      .sort(),
+    c: plan.cockpit && {
+      ...plan.cockpit,
+      candlestick: {
+        ...plan.cockpit.candlestick,
+        patterns: [...plan.cockpit.candlestick.patterns].sort(),
+      },
+    },
     r: [plan.defaultRiskPercent, plan.defaultLot, plan.defaultMaxOrders],
   });
   let hash = 2166136261;
