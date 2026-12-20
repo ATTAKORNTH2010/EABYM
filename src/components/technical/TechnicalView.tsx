@@ -775,7 +775,7 @@ export const TechnicalView: React.FC = () => {
                 className={`mt-0.5 text-xs font-bold ${
                   activePersonalPlan
                     ? 'text-violet-500'
-                    : hasUnsavedTechnicalChanges
+                    : hasUnsavedTechnicalChanges || isPlanCustomized
                     ? 'text-amber-500'
                     : 'text-emerald-600 dark:text-emerald-400'
                 }`}
@@ -784,6 +784,8 @@ export const TechnicalView: React.FC = () => {
                   ? 'Plan ส่วนตัว'
                   : hasUnsavedTechnicalChanges
                   ? 'ปรับแต่งรอเซฟ'
+                  : isPlanCustomized
+                  ? 'ปรับแต่งเพิ่มแล้ว'
                   : 'ค่า Master'}
               </p>
             </div>

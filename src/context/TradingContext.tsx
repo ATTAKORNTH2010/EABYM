@@ -161,15 +161,12 @@ interface TradingContextValue {
 
 const TradingContext = createContext<TradingContextValue | null>(null);
 
-function clonePlanIndicators(planList: MasterPlan[]): Record<string, IndicatorConfig[]> {
-  const map: Record<string, IndicatorConfig[]> = {};
-  for (const plan of planList) {
-    map[plan.id] = plan.indicators.map((ind) => ({
-      ...ind,
-      params: ind.params.map((p) => ({ ...p })),
-    }));
-  }
-  return map;
+/** What is on screen for a plan: its own values, or a customer's changes to them */
+interface PlanValues {
+  indicators: IndicatorConfig[];
+  riskGuard: RiskGuardConfig;
+  /** Changed since the last sync or save */
+  unsaved: boolean;
 }
 
 function defaultRiskGuardForPlan(plan: MasterPlan): RiskGuardConfig {
@@ -256,13 +253,13 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [masterPlans, setMasterPlans] = useState<MasterPlan[]>(MASTER_PLANS);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(MASTER_PLANS[0].id);
-  const [indicatorsByPlan, setIndicatorsByPlan] = useState<Record<string, IndicatorConfig[]>>(() =>
-    clonePlanIndicators(MASTER_PLANS)
-  );
   const [allPersonalPlans, setAllPersonalPlans] = useState<PersonalPlanConfig[]>([]);
-  const [activePersonalPlanId, setActivePersonalPlanId] = useState<string | null>(null);
-  const [hasUnsavedTechnicalChanges, setHasUnsavedTechnicalChanges] = useState<boolean>(false);
-  const [riskGuard, setRiskGuard] = useState<RiskGuardConfig>(INITIAL_RISK_GUARD);
+  // Both are kept per customer, so customers who share this tab never see each other's changes
+  const [personalPlanInUse, setPersonalPlanInUse] = useState<Record<string, string | null>>({});
+  // By plan in use (personal or master), then by customer. No entry means the plan's own values.
+  const [changedValues, setChangedValues] = useState<
+    Record<string, Record<string, PlanValues | undefined>>
+  >({});
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [notificationSettings, setNotificationSettings] =
@@ -501,11 +498,6 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [masterPlans, activeCustomer.allowedPlanIds]
   );
 
-  const selectedPlan = useMemo(() => {
-    if (plans.length === 0) return null;
-    return plans.find((p) => p.id === selectedPlanId) ?? plans[0];
-  }, [plans, selectedPlanId]);
-
   const personalPlans = useMemo(
     () =>
       allPersonalPlans.filter(
@@ -517,10 +509,24 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [allPersonalPlans, activeCustomer.id, activeCustomer.allowedPlanIds, masterPlans]
   );
 
+  const activePersonalPlanId = personalPlanInUse[activeCustomer.id] ?? null;
+  const setActivePersonalPlanId = useCallback(
+    (personalPlanId: string | null) =>
+      setPersonalPlanInUse((prev) => ({ ...prev, [activeCustomer.id]: personalPlanId })),
+    [activeCustomer.id]
+  );
+
   const activePersonalPlan = useMemo(
     () => personalPlans.find((pp) => pp.id === activePersonalPlanId) ?? null,
     [personalPlans, activePersonalPlanId]
   );
+
+  // A personal plan always runs on the master plan it was saved from
+  const selectedPlan = useMemo(() => {
+    if (plans.length === 0) return null;
+    const planId = activePersonalPlan?.basePlanId ?? selectedPlanId;
+    return plans.find((p) => p.id === planId) ?? plans[0];
+  }, [plans, selectedPlanId, activePersonalPlan]);
 
   // Keep selectedPlanId & activeAccountId synchronized when switching customer or revoking plans
   useEffect(() => {
@@ -534,23 +540,10 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setBotStatus('stopped');
       return;
     }
-    if (!plans.some((p) => p.id === selectedPlanId)) {
-      setSelectedPlanId(plans[0].id);
+    if (selectedPlan && selectedPlan.id !== selectedPlanId) {
+      setSelectedPlanId(selectedPlan.id);
     }
-  }, [plans, selectedPlanId]);
-
-  // Load the plan's own Risk Guard whenever the customer or the plan changes: sign-in, customer
-  // preview, revoked plan or Admin edit. activePersonalPlan is left out of the deps on purpose,
-  // so saving or deleting a personal plan keeps the values on screen.
-  useEffect(() => {
-    if (!selectedPlan) return;
-    setRiskGuard(
-      activePersonalPlan
-        ? { ...activePersonalPlan.riskGuard }
-        : defaultRiskGuardForPlan(selectedPlan)
-    );
-    setHasUnsavedTechnicalChanges(false);
-  }, [activeCustomer.id, selectedPlan]);
+  }, [plans, selectedPlan, selectedPlanId]);
 
   const setActiveCustomerId = useCallback(
     (customerId: string) => {
@@ -567,18 +560,63 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [customers, allAccounts]
   );
 
-  const activeIndicators = useMemo(() => {
-    if (!selectedPlan) return [];
-    return indicatorsByPlan[selectedPlan.id] ?? selectedPlan.indicators;
-  }, [indicatorsByPlan, selectedPlan]);
+  const planInUseId = activePersonalPlan?.id ?? selectedPlan?.id ?? '';
 
+  const planOwnValues = useMemo<PlanValues>(
+    () => ({
+      indicators: (activePersonalPlan ?? selectedPlan)?.indicators ?? [],
+      riskGuard:
+        activePersonalPlan?.riskGuard ??
+        (selectedPlan ? defaultRiskGuardForPlan(selectedPlan) : INITIAL_RISK_GUARD),
+      unsaved: false,
+    }),
+    [activePersonalPlan, selectedPlan]
+  );
+
+  const valuesOnScreen = changedValues[planInUseId]?.[activeCustomer.id] ?? planOwnValues;
+  const {
+    indicators: activeIndicators,
+    riskGuard,
+    unsaved: hasUnsavedTechnicalChanges,
+  } = valuesOnScreen;
+
+  // Stores this customer's values for a plan; undefined brings back the plan's own values
+  const storeValues = useCallback(
+    (planId: string, values: PlanValues | undefined) =>
+      setChangedValues((prev) => ({
+        ...prev,
+        [planId]: { ...prev[planId], [activeCustomer.id]: values },
+      })),
+    [activeCustomer.id]
+  );
+
+  const changeValues = useCallback(
+    (change: (now: PlanValues) => Partial<PlanValues>) =>
+      setChangedValues((prev) => {
+        const now = prev[planInUseId]?.[activeCustomer.id] ?? planOwnValues;
+        return {
+          ...prev,
+          [planInUseId]: {
+            ...prev[planInUseId],
+            [activeCustomer.id]: { ...now, unsaved: true, ...change(now) },
+          },
+        };
+      }),
+    [activeCustomer.id, planInUseId, planOwnValues]
+  );
+
+  // Customized: the indicators or the Risk Guard on screen differ from the master plan
   const isPlanCustomized = useMemo(() => {
     if (!selectedPlan) return false;
+    const masterRiskGuard = Object.entries(defaultRiskGuardForPlan(selectedPlan));
+    if (masterRiskGuard.some(([key, value]) => riskGuard[key as keyof RiskGuardConfig] !== value)) {
+      return true;
+    }
     return activeIndicators.some((ind) => {
       if (ind.enabled !== ind.defaultEnabled) return true;
       return ind.params.some((p) => p.value !== p.defaultValue);
     });
-  }, [activeIndicators, selectedPlan]);
+  }, [activeIndicators, riskGuard, selectedPlan]);
 
   const floatingPnl = useMemo(
     () => activePositions.reduce((sum, p) => sum + p.profit + p.swap + p.commission, 0),
@@ -1179,13 +1217,6 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
 
       setMasterPlans((prev) => [created, ...prev]);
-      setIndicatorsByPlan((prev) => ({
-        ...prev,
-        [id]: normalizedIndicators.map((ind) => ({
-          ...ind,
-          params: ind.params.map((p) => ({ ...p })),
-        })),
-      }));
 
       appendNotification({
         category: 'master',
@@ -1228,13 +1259,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         )
       );
 
-      setIndicatorsByPlan((prev) => ({
-        ...prev,
-        [planId]: normalizedIndicators.map((ind) => ({
-          ...ind,
-          params: ind.params.map((p) => ({ ...p })),
-        })),
-      }));
+      // Every customer on this master plan gets the new values; personal plans keep their own
+      setChangedValues((prev) => ({ ...prev, [planId]: {} }));
 
       appendNotification({
         category: 'master',
@@ -1273,7 +1299,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }))
       );
       setAllPersonalPlans((prev) => prev.filter((pp) => pp.basePlanId !== planId));
-      setIndicatorsByPlan((prev) => {
+      setChangedValues((prev) => {
         const next = { ...prev };
         delete next[planId];
         return next;
@@ -1306,17 +1332,26 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       const nextPlan = masterPlans.find((p) => p.id === planId);
       if (!nextPlan) return;
+      // Tapping the card already in use must not throw away the customer's changes
+      if (planId === selectedPlan?.id && !activePersonalPlan) return;
       setSelectedPlanId(planId);
       setActivePersonalPlanId(null);
-      setRiskGuard(defaultRiskGuardForPlan(nextPlan));
-      setHasUnsavedTechnicalChanges(false);
+      storeValues(planId, undefined);
       pushToast({
         type: 'info',
         title: `เลือกแผน "${nextPlan.name}"`,
         description: `โหลดชุด Indicator มาตรฐานจาก ${nextPlan.masterName} แล้ว`,
       });
     },
-    [activeCustomer.allowedPlanIds, masterPlans, pushToast]
+    [
+      activeCustomer.allowedPlanIds,
+      masterPlans,
+      selectedPlan,
+      activePersonalPlan,
+      setActivePersonalPlanId,
+      storeValues,
+      pushToast,
+    ]
   );
 
   // User: Save / Load / Delete Personal Plan & Reset back to Master Plan
@@ -1347,7 +1382,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           })
         );
         setActivePersonalPlanId(overwriteId);
-        setHasUnsavedTechnicalChanges(false);
+        storeValues(overwriteId, undefined);
         pushToast({
           type: 'success',
           title: `อัปเดต Plan ส่วนตัว "${cleanName}" แล้ว`,
@@ -1371,7 +1406,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setAllPersonalPlans((prev) => [created, ...prev]);
       setActivePersonalPlanId(created.id);
-      setHasUnsavedTechnicalChanges(false);
+      // The changes now live in the new personal plan, not in the plan they were made on
+      storeValues(planInUseId, undefined);
       appendNotification({
         category: 'system',
         severity: 'success',
@@ -1385,7 +1421,17 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return created;
     },
-    [selectedPlan, activeIndicators, riskGuard, activeCustomer.id, appendNotification, pushToast]
+    [
+      selectedPlan,
+      planInUseId,
+      activeIndicators,
+      riskGuard,
+      activeCustomer.id,
+      setActivePersonalPlanId,
+      storeValues,
+      appendNotification,
+      pushToast,
+    ]
   );
 
   const loadPersonalPlan = useCallback(
@@ -1401,23 +1447,21 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
       setSelectedPlanId(target.basePlanId);
-      setIndicatorsByPlan((prev) => ({
-        ...prev,
-        [target.basePlanId]: target.indicators.map((ind) => ({
-          ...ind,
-          params: ind.params.map((p) => ({ ...p })),
-        })),
-      }));
-      setRiskGuard({ ...target.riskGuard });
       setActivePersonalPlanId(target.id);
-      setHasUnsavedTechnicalChanges(false);
+      storeValues(target.id, undefined);
       pushToast({
         type: 'info',
         title: `โหลด Plan ส่วนตัว "${target.name}"`,
         description: `อ้างอิงจาก ${target.basePlanName}`,
       });
     },
-    [allPersonalPlans, activeCustomer.allowedPlanIds, pushToast]
+    [
+      allPersonalPlans,
+      activeCustomer.allowedPlanIds,
+      setActivePersonalPlanId,
+      storeValues,
+      pushToast,
+    ]
   );
 
   const deletePersonalPlan = useCallback(
@@ -1426,6 +1470,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!target) return;
       setAllPersonalPlans((prev) => prev.filter((pp) => pp.id !== personalPlanId));
       if (activePersonalPlanId === personalPlanId) {
+        // Its values stay on screen, now as changes on top of the master plan
+        storeValues(target.basePlanId, valuesOnScreen);
         setActivePersonalPlanId(null);
       }
       pushToast({
@@ -1433,49 +1479,44 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         title: `ลบ Plan ส่วนตัว "${target.name}" แล้ว`,
       });
     },
-    [allPersonalPlans, activePersonalPlanId, pushToast]
+    [
+      allPersonalPlans,
+      activePersonalPlanId,
+      valuesOnScreen,
+      setActivePersonalPlanId,
+      storeValues,
+      pushToast,
+    ]
   );
 
   const resetToMasterPlan = useCallback(() => {
     if (!selectedPlan) return;
-    setIndicatorsByPlan((prev) => ({
-      ...prev,
-      [selectedPlan.id]: selectedPlan.indicators.map((ind) => ({
-        ...ind,
-        enabled: ind.defaultEnabled,
-        params: ind.params.map((p) => ({ ...p, value: p.defaultValue })),
-      })),
-    }));
-    setRiskGuard(defaultRiskGuardForPlan(selectedPlan));
+    storeValues(selectedPlan.id, undefined);
     setActivePersonalPlanId(null);
-    setHasUnsavedTechnicalChanges(false);
     pushToast({
       type: 'info',
       title: 'Reset กลับเป็นค่า Master Plan แล้ว',
       description: `คืนค่า Indicator และ Risk Guard เริ่มต้นของ ${selectedPlan.name} (${selectedPlan.version})`,
     });
-  }, [selectedPlan, pushToast]);
+  }, [selectedPlan, setActivePersonalPlanId, storeValues, pushToast]);
 
   const toggleIndicator = useCallback(
     (indicatorId: string) => {
       if (!selectedPlan) return;
-      setIndicatorsByPlan((prev) => ({
-        ...prev,
-        [selectedPlan.id]: (prev[selectedPlan.id] ?? []).map((ind) =>
+      changeValues((now) => ({
+        indicators: now.indicators.map((ind) =>
           ind.id === indicatorId ? { ...ind, enabled: !ind.enabled } : ind
         ),
       }));
-      setHasUnsavedTechnicalChanges(true);
     },
-    [selectedPlan]
+    [selectedPlan, changeValues]
   );
 
   const updateIndicatorParam = useCallback(
     (indicatorId: string, paramKey: string, value: number) => {
       if (!selectedPlan) return;
-      setIndicatorsByPlan((prev) => ({
-        ...prev,
-        [selectedPlan.id]: (prev[selectedPlan.id] ?? []).map((ind) =>
+      changeValues((now) => ({
+        indicators: now.indicators.map((ind) =>
           ind.id === indicatorId
             ? {
                 ...ind,
@@ -1484,37 +1525,29 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : ind
         ),
       }));
-      setHasUnsavedTechnicalChanges(true);
     },
-    [selectedPlan]
+    [selectedPlan, changeValues]
   );
 
   const resetPlanIndicators = useCallback(() => {
     if (!selectedPlan) return;
-    setIndicatorsByPlan((prev) => ({
-      ...prev,
-      [selectedPlan.id]: selectedPlan.indicators.map((ind) => ({
-        ...ind,
-        enabled: ind.defaultEnabled,
-        params: ind.params.map((p) => ({ ...p, value: p.defaultValue })),
-      })),
-    }));
-    setHasUnsavedTechnicalChanges(true);
+    changeValues(() => ({ indicators: selectedPlan.indicators }));
     pushToast({
       type: 'info',
       title: 'รีเซ็ตค่า Indicator เป็นค่ามาตรฐาน Master',
       description: `คืนค่าเริ่มต้นของ ${selectedPlan.name} (${selectedPlan.version})`,
     });
-  }, [selectedPlan, pushToast]);
+  }, [selectedPlan, changeValues, pushToast]);
 
-  const updateRiskGuard = useCallback((patch: Partial<RiskGuardConfig>) => {
-    setRiskGuard((prev) => ({ ...prev, ...patch }));
-    setHasUnsavedTechnicalChanges(true);
-  }, []);
+  const updateRiskGuard = useCallback(
+    (patch: Partial<RiskGuardConfig>) =>
+      changeValues((now) => ({ riskGuard: { ...now.riskGuard, ...patch } })),
+    [changeValues]
+  );
 
   const applyTechnicalConfig = useCallback(() => {
     if (!selectedPlan) return;
-    setHasUnsavedTechnicalChanges(false);
+    changeValues(() => ({ unsaved: false }));
     const activeCodes = activeIndicators
       .filter((i) => i.enabled)
       .map((i) => i.code)
@@ -1531,7 +1564,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       title: 'ซิงค์การตั้งค่ากลยุทธ์ไปยัง EA แล้ว',
       description: `${selectedPlan.name} • Active: ${activeCodes}`,
     });
-  }, [activeIndicators, selectedPlan, appendLog, appendNotification, pushToast]);
+  }, [activeIndicators, selectedPlan, changeValues, appendLog, appendNotification, pushToast]);
 
   const markNotificationRead = useCallback((id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
