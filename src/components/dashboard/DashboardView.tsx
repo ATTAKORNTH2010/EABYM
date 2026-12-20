@@ -38,6 +38,7 @@ export const DashboardView: React.FC = () => {
     botStatus,
     uptimeSeconds,
     selectedPlan,
+    activePersonalPlan,
     activeIndicators,
     isPlanCustomized,
     hasUnsavedTechnicalChanges,
@@ -98,11 +99,21 @@ export const DashboardView: React.FC = () => {
 
             <div>
               <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl dark:text-white">
-                {selectedPlan ? selectedPlan.name : 'ยังไม่มีสิทธิ์ Plan จาก Admin'}
-                {selectedPlan && (
-                  <span className="ml-2 font-mono-num text-xs font-medium text-slate-400">
-                    {selectedPlan.version}
+                {activePersonalPlan
+                  ? activePersonalPlan.name
+                  : selectedPlan
+                  ? selectedPlan.name
+                  : 'ยังไม่มีสิทธิ์ Plan จาก Admin'}
+                {activePersonalPlan ? (
+                  <span className="ml-2 rounded-md border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-600 align-middle dark:text-violet-300">
+                    Plan ส่วนตัว
                   </span>
+                ) : (
+                  selectedPlan && (
+                    <span className="ml-2 font-mono-num text-xs font-medium text-slate-400">
+                      {selectedPlan.version}
+                    </span>
+                  )
                 )}
               </h1>
               <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">

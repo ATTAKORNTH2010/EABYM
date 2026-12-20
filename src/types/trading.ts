@@ -1,4 +1,4 @@
-export type NavTab = 'dashboard' | 'technical' | 'notifications' | 'profile' | 'admin';
+export type NavTab = 'dashboard' | 'technical' | 'notifications' | 'profile' | 'admin' | 'cockpit';
 
 export type UserRole = 'admin' | 'customer';
 
@@ -154,6 +154,69 @@ export interface IndicatorConfig {
   params: IndicatorParam[];
 }
 
+export type MtfProfile = 'standard' | 'scalping' | 'swing';
+
+export type SlRule = 'invalidation_atr' | 'swing_hl' | 'opposite_range' | 'atr_multiple';
+
+export type FlatByRule = 'none' | 'pre_daily_break' | 'pre_rollover' | 'friday_close';
+
+export interface CandlestickRuleConfig {
+  enabled: boolean;
+  patterns: string[];
+  confirmBars: number;
+  minRangeAtr: number;
+  shadowBodyMult: number;
+  shadowRangePct: number;
+  penetrationPct: number;
+  gapTolAtr: number;
+  volMult: number;
+  trendEmaPeriod: number;
+  trendMinAtr: number;
+  slBufferAtr: number;
+  minConfidenceScore: number;
+}
+
+export interface PriceActionRuleConfig {
+  enabled: boolean;
+  mtfProfile: MtfProfile;
+  mtfBuyMin: number;
+  mtfSellMax: number;
+  swingStrength: number;
+  swingMinAtr: number;
+  structureEqualAtr: number;
+  bosBufferAtr: number;
+  triggerWindowBars: number;
+  srLookback: number;
+  zoneWidthAtr: number;
+  minTouches: number;
+  nearZoneAtr: number;
+  pinBarEnabled: boolean;
+  pinNoseBars: number;
+  engulfingAtZoneEnabled: boolean;
+  insideBarEnabled: boolean;
+  insideBarStrict: boolean;
+  rangeMode: boolean;
+}
+
+export interface DayTraderGateConfig {
+  minRewardRisk: number;
+  slRule: SlRule;
+  trailingOnlyReduceRisk: boolean;
+  rejectMinLotOversize: boolean;
+  maxSpreadX: number;
+  minStopSpreadX: number;
+  maxTradesPerDay: number;
+  oncePerSession: boolean;
+  closedBarOnly: boolean;
+  flatBy: FlatByRule;
+}
+
+export interface PlanCockpitPreset {
+  candlestick: CandlestickRuleConfig;
+  priceAction: PriceActionRuleConfig;
+  dayTraderGate: DayTraderGateConfig;
+}
+
 export interface MasterPlan {
   id: string;
   name: string;
@@ -177,6 +240,20 @@ export interface MasterPlan {
   defaultRiskPercent: number;
   defaultMaxOrders: number;
   indicators: IndicatorConfig[];
+  cockpit?: PlanCockpitPreset;
+}
+
+export interface PersonalPlanConfig {
+  id: string;
+  customerId: string;
+  basePlanId: string;
+  basePlanName: string;
+  basePlanVersion: string;
+  name: string;
+  note?: string;
+  savedAt: string;
+  indicators: IndicatorConfig[];
+  riskGuard: RiskGuardConfig;
 }
 
 export interface RiskGuardConfig {
@@ -186,8 +263,12 @@ export interface RiskGuardConfig {
   maxDailyLossPercent: number;
   maxDrawdownStopPercent: number;
   maxOpenOrders: number;
+  maxTradesPerDay: number;
+  minRewardRisk: number;
+  maxSpreadX: number;
   sessionFilter: 'all' | 'london_ny' | 'asian_london';
   newsFilterMinutes: number;
+  flatBy: FlatByRule;
 }
 
 export type NotificationCategory = 'trade' | 'risk' | 'system' | 'master';

@@ -25,6 +25,7 @@ import type {
   NotificationItem,
   NotificationSettings,
   OpenPosition,
+  PersonalPlanConfig,
   RegisterCustomerInput,
   RiskGuardConfig,
   SupportedBrokerName,
@@ -109,11 +110,26 @@ interface TradingContextValue {
   closePosition: (positionId: string) => void;
   engineLogs: EngineLogEntry[];
 
-  // Technical: Entitled Plans, All Plans (Admin), Indicators & Risk Guard
+  // Technical: Entitled Plans, All Plans (Admin CRUD), Personal Plans, Indicators & Risk Guard
   allMasterPlans: MasterPlan[];
+  createMasterPlan: (
+    planInput: Omit<MasterPlan, 'id' | 'updatedAt' | 'activeSubscribers'>
+  ) => MasterPlan;
+  updateMasterPlan: (
+    planId: string,
+    planInput: Omit<MasterPlan, 'id' | 'updatedAt' | 'activeSubscribers'>
+  ) => void;
+  deleteMasterPlan: (planId: string) => boolean;
   plans: MasterPlan[];
   selectedPlan: MasterPlan | null;
   selectPlan: (planId: string) => void;
+  personalPlans: PersonalPlanConfig[];
+  activePersonalPlanId: string | null;
+  activePersonalPlan: PersonalPlanConfig | null;
+  savePersonalPlan: (name: string, note?: string, overwriteId?: string) => PersonalPlanConfig | null;
+  loadPersonalPlan: (personalPlanId: string) => void;
+  deletePersonalPlan: (personalPlanId: string) => void;
+  resetToMasterPlan: () => void;
   activeIndicators: IndicatorConfig[];
   toggleIndicator: (indicatorId: string) => void;
   updateIndicatorParam: (indicatorId: string, paramKey: string, value: number) => void;
@@ -145,15 +161,28 @@ interface TradingContextValue {
 
 const TradingContext = createContext<TradingContextValue | null>(null);
 
-function clonePlanIndicators(): Record<string, IndicatorConfig[]> {
+function clonePlanIndicators(planList: MasterPlan[]): Record<string, IndicatorConfig[]> {
   const map: Record<string, IndicatorConfig[]> = {};
-  for (const plan of MASTER_PLANS) {
+  for (const plan of planList) {
     map[plan.id] = plan.indicators.map((ind) => ({
       ...ind,
       params: ind.params.map((p) => ({ ...p })),
     }));
   }
   return map;
+}
+
+function defaultRiskGuardForPlan(plan: MasterPlan): RiskGuardConfig {
+  return {
+    ...INITIAL_RISK_GUARD,
+    fixedLot: plan.defaultLot,
+    riskPercentPerTrade: plan.defaultRiskPercent,
+    maxOpenOrders: plan.defaultMaxOrders,
+    maxTradesPerDay: plan.cockpit?.dayTraderGate.maxTradesPerDay ?? INITIAL_RISK_GUARD.maxTradesPerDay,
+    minRewardRisk: plan.cockpit?.dayTraderGate.minRewardRisk ?? INITIAL_RISK_GUARD.minRewardRisk,
+    maxSpreadX: plan.cockpit?.dayTraderGate.maxSpreadX ?? INITIAL_RISK_GUARD.maxSpreadX,
+    flatBy: plan.cockpit?.dayTraderGate.flatBy ?? INITIAL_RISK_GUARD.flatBy,
+  };
 }
 
 function formatNowTime(): string {
@@ -225,8 +254,13 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [uptimeSeconds, setUptimeSeconds] = useState<number>(0);
   const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>(INITIAL_ENGINE_LOGS);
 
+  const [masterPlans, setMasterPlans] = useState<MasterPlan[]>(MASTER_PLANS);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(MASTER_PLANS[0].id);
-  const [indicatorsByPlan, setIndicatorsByPlan] = useState<Record<string, IndicatorConfig[]>>(clonePlanIndicators);
+  const [indicatorsByPlan, setIndicatorsByPlan] = useState<Record<string, IndicatorConfig[]>>(() =>
+    clonePlanIndicators(MASTER_PLANS)
+  );
+  const [allPersonalPlans, setAllPersonalPlans] = useState<PersonalPlanConfig[]>([]);
+  const [activePersonalPlanId, setActivePersonalPlanId] = useState<string | null>(null);
   const [hasUnsavedTechnicalChanges, setHasUnsavedTechnicalChanges] = useState<boolean>(false);
   const [riskGuard, setRiskGuard] = useState<RiskGuardConfig>(INITIAL_RISK_GUARD);
 
@@ -293,14 +327,14 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     ]);
   }, []);
 
-  // Guarded navigation: Customers cannot navigate into Admin tab
+  // Guarded navigation: Customers cannot navigate into Admin-only tabs
   const setActiveTab = useCallback(
     (tab: NavTab) => {
-      if (tab === 'admin' && role !== 'admin') {
+      if ((tab === 'admin' || tab === 'cockpit') && role !== 'admin') {
         pushToast({
           type: 'warning',
           title: 'เฉพาะผู้ดูแลระบบ (Admin Only)',
-          description: 'หน้าลงทะเบียนลูกค้าเปิดให้ใช้งานเฉพาะสิทธิ์ Admin เท่านั้น',
+          description: 'หน้าตั้งค่า Plan และลงทะเบียนลูกค้าเปิดให้ใช้งานเฉพาะสิทธิ์ Admin เท่านั้น',
         });
         return;
       }
@@ -463,14 +497,30 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Plans strictly filtered by Admin permissions granted to the active customer
   const plans = useMemo(
-    () => MASTER_PLANS.filter((p) => activeCustomer.allowedPlanIds.includes(p.id)),
-    [activeCustomer.allowedPlanIds]
+    () => masterPlans.filter((p) => activeCustomer.allowedPlanIds.includes(p.id)),
+    [masterPlans, activeCustomer.allowedPlanIds]
   );
 
   const selectedPlan = useMemo(() => {
     if (plans.length === 0) return null;
     return plans.find((p) => p.id === selectedPlanId) ?? plans[0];
   }, [plans, selectedPlanId]);
+
+  const personalPlans = useMemo(
+    () =>
+      allPersonalPlans.filter(
+        (pp) =>
+          pp.customerId === activeCustomer.id &&
+          activeCustomer.allowedPlanIds.includes(pp.basePlanId) &&
+          masterPlans.some((mp) => mp.id === pp.basePlanId)
+      ),
+    [allPersonalPlans, activeCustomer.id, activeCustomer.allowedPlanIds, masterPlans]
+  );
+
+  const activePersonalPlan = useMemo(
+    () => personalPlans.find((pp) => pp.id === activePersonalPlanId) ?? null,
+    [personalPlans, activePersonalPlanId]
+  );
 
   // Keep selectedPlanId & activeAccountId synchronized when switching customer or revoking plans
   useEffect(() => {
@@ -627,7 +677,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setCustomers((prev) => [newCustomer, ...prev]);
       setAllAccounts((prev) => [newAccount, ...prev]);
 
-      const grantedNames = MASTER_PLANS.filter((p) => input.allowedPlanIds.includes(p.id))
+      const grantedNames = masterPlans
+        .filter((p) => input.allowedPlanIds.includes(p.id))
         .map((p) => p.name)
         .join(', ');
 
@@ -645,13 +696,13 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       return newCustomer;
     },
-    [appendNotification, pushToast]
+    [masterPlans, appendNotification, pushToast]
   );
 
   const toggleCustomerPlanAccess = useCallback(
     (customerId: string, planId: string) => {
       const targetCustomer = customers.find((c) => c.id === customerId);
-      const targetPlan = MASTER_PLANS.find((p) => p.id === planId);
+      const targetPlan = masterPlans.find((p) => p.id === planId);
       if (!targetCustomer || !targetPlan) return;
 
       const hasPlan = targetCustomer.allowedPlanIds.includes(planId);
@@ -679,7 +730,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         message: `อัปเดตสิทธิ์การเข้าถึง Plan สำหรับ ${targetCustomer.fullName} (${targetCustomer.id}) เรียบร้อยแล้ว`,
       });
     },
-    [customers, pushToast, appendNotification]
+    [customers, masterPlans, pushToast, appendNotification]
   );
 
   const toggleCustomerStatus = useCallback(
@@ -1091,6 +1142,145 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [positions, appendLog, appendNotification, pushToast]
   );
 
+  // Admin: Master Plan CRUD (Cockpit Studio)
+  const createMasterPlan = useCallback(
+    (planInput: Omit<MasterPlan, 'id' | 'updatedAt' | 'activeSubscribers'>): MasterPlan => {
+      const slug = planInput.name
+        .toLowerCase()
+        .replace(/[^a-z0-9ก-๙]+/g, '-')
+        .replace(/(^-|-$)/g, '')
+        .slice(0, 24);
+      const id = `plan-${slug || 'custom'}-${Date.now().toString(36).slice(-4)}`;
+      const normalizedIndicators: IndicatorConfig[] = planInput.indicators.map((ind) => ({
+        ...ind,
+        defaultEnabled: ind.enabled,
+        params: ind.params.map((p) => ({ ...p, defaultValue: p.value })),
+      }));
+
+      const created: MasterPlan = {
+        ...planInput,
+        id,
+        updatedAt: formatThaiDate(),
+        activeSubscribers: 0,
+        indicators: normalizedIndicators,
+      };
+
+      setMasterPlans((prev) => [created, ...prev]);
+      setIndicatorsByPlan((prev) => ({
+        ...prev,
+        [id]: normalizedIndicators.map((ind) => ({
+          ...ind,
+          params: ind.params.map((p) => ({ ...p })),
+        })),
+      }));
+
+      appendNotification({
+        category: 'master',
+        severity: 'success',
+        title: `Admin สร้าง Master Plan ใหม่: ${created.name}`,
+        message: `เวอร์ชัน ${created.version} • ${created.symbols.join(', ')} (${created.timeframe}) • ${normalizedIndicators.length} Indicators`,
+      });
+      pushToast({
+        type: 'success',
+        title: `สร้าง Plan "${created.name}" สำเร็จ`,
+        description: 'พร้อมนำไปเปิดสิทธิ์ให้ลูกค้าในหน้า Admin Register แล้ว',
+      });
+      return created;
+    },
+    [appendNotification, pushToast]
+  );
+
+  const updateMasterPlan = useCallback(
+    (
+      planId: string,
+      planInput: Omit<MasterPlan, 'id' | 'updatedAt' | 'activeSubscribers'>
+    ) => {
+      const normalizedIndicators: IndicatorConfig[] = planInput.indicators.map((ind) => ({
+        ...ind,
+        defaultEnabled: ind.enabled,
+        params: ind.params.map((p) => ({ ...p, defaultValue: p.value })),
+      }));
+
+      setMasterPlans((prev) =>
+        prev.map((p) =>
+          p.id === planId
+            ? {
+                ...p,
+                ...planInput,
+                id: planId,
+                updatedAt: formatThaiDate(),
+                indicators: normalizedIndicators,
+              }
+            : p
+        )
+      );
+
+      setIndicatorsByPlan((prev) => ({
+        ...prev,
+        [planId]: normalizedIndicators.map((ind) => ({
+          ...ind,
+          params: ind.params.map((p) => ({ ...p })),
+        })),
+      }));
+
+      appendNotification({
+        category: 'master',
+        severity: 'info',
+        title: `Admin อัปเดต Master Plan: ${planInput.name}`,
+        message: `เวอร์ชัน ${planInput.version} • อัปเดตชุด Indicator และเงื่อนไข Risk Gate เรียบร้อย`,
+      });
+      pushToast({
+        type: 'success',
+        title: `บันทึกการแก้ไข "${planInput.name}" แล้ว`,
+        description: `เวอร์ชัน ${planInput.version} • อัปเดตในคลัง Plan เรียบร้อย`,
+      });
+    },
+    [appendNotification, pushToast]
+  );
+
+  const deleteMasterPlan = useCallback(
+    (planId: string): boolean => {
+      if (masterPlans.length <= 1) {
+        pushToast({
+          type: 'warning',
+          title: 'ไม่สามารถลบ Plan สุดท้ายได้',
+          description: 'ระบบต้องมี Master Plan อย่างน้อย 1 แผน',
+        });
+        return false;
+      }
+
+      const target = masterPlans.find((p) => p.id === planId);
+      if (!target) return false;
+
+      setMasterPlans((prev) => prev.filter((p) => p.id !== planId));
+      setCustomers((prev) =>
+        prev.map((c) => ({
+          ...c,
+          allowedPlanIds: c.allowedPlanIds.filter((id) => id !== planId),
+        }))
+      );
+      setAllPersonalPlans((prev) => prev.filter((pp) => pp.basePlanId !== planId));
+      setIndicatorsByPlan((prev) => {
+        const next = { ...prev };
+        delete next[planId];
+        return next;
+      });
+
+      appendNotification({
+        category: 'master',
+        severity: 'warning',
+        title: `Admin ลบ Master Plan: ${target.name}`,
+        message: `นำแผน "${target.name}" ออกจากระบบและยกเลิกสิทธิ์ลูกค้าที่เกี่ยวข้องแล้ว`,
+      });
+      pushToast({
+        type: 'warning',
+        title: `ลบ Plan "${target.name}" แล้ว`,
+      });
+      return true;
+    },
+    [masterPlans, appendNotification, pushToast]
+  );
+
   const selectPlan = useCallback(
     (planId: string) => {
       if (!activeCustomer.allowedPlanIds.includes(planId)) {
@@ -1101,24 +1291,157 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
         return;
       }
-      const nextPlan = MASTER_PLANS.find((p) => p.id === planId);
+      const nextPlan = masterPlans.find((p) => p.id === planId);
       if (!nextPlan) return;
       setSelectedPlanId(planId);
-      setRiskGuard((prev) => ({
-        ...prev,
-        fixedLot: nextPlan.defaultLot,
-        riskPercentPerTrade: nextPlan.defaultRiskPercent,
-        maxOpenOrders: nextPlan.defaultMaxOrders,
-      }));
-      setHasUnsavedTechnicalChanges(true);
+      setActivePersonalPlanId(null);
+      setRiskGuard(defaultRiskGuardForPlan(nextPlan));
+      setHasUnsavedTechnicalChanges(false);
       pushToast({
         type: 'info',
         title: `เลือกแผน "${nextPlan.name}"`,
         description: `โหลดชุด Indicator มาตรฐานจาก ${nextPlan.masterName} แล้ว`,
       });
     },
-    [activeCustomer.allowedPlanIds, pushToast]
+    [activeCustomer.allowedPlanIds, masterPlans, pushToast]
   );
+
+  // User: Save / Load / Delete Personal Plan & Reset back to Master Plan
+  const savePersonalPlan = useCallback(
+    (name: string, note?: string, overwriteId?: string): PersonalPlanConfig | null => {
+      if (!selectedPlan) return null;
+      const cleanName = name.trim() || `${selectedPlan.name} (ส่วนตัว)`;
+      const clonedIndicators = activeIndicators.map((ind) => ({
+        ...ind,
+        params: ind.params.map((p) => ({ ...p })),
+      }));
+      const clonedRisk = { ...riskGuard };
+
+      if (overwriteId) {
+        let updatedRecord: PersonalPlanConfig | null = null;
+        setAllPersonalPlans((prev) =>
+          prev.map((pp) => {
+            if (pp.id !== overwriteId) return pp;
+            updatedRecord = {
+              ...pp,
+              name: cleanName,
+              note: note?.trim() || undefined,
+              savedAt: formatShortTime(),
+              indicators: clonedIndicators,
+              riskGuard: clonedRisk,
+            };
+            return updatedRecord;
+          })
+        );
+        setActivePersonalPlanId(overwriteId);
+        setHasUnsavedTechnicalChanges(false);
+        pushToast({
+          type: 'success',
+          title: `อัปเดต Plan ส่วนตัว "${cleanName}" แล้ว`,
+          description: `บันทึกค่า Indicator และ Risk Guard ส่วนตัวเรียบร้อย`,
+        });
+        return updatedRecord;
+      }
+
+      const created: PersonalPlanConfig = {
+        id: `pp-${Date.now().toString(36)}`,
+        customerId: activeCustomer.id,
+        basePlanId: selectedPlan.id,
+        basePlanName: selectedPlan.name,
+        basePlanVersion: selectedPlan.version,
+        name: cleanName,
+        note: note?.trim() || undefined,
+        savedAt: formatShortTime(),
+        indicators: clonedIndicators,
+        riskGuard: clonedRisk,
+      };
+
+      setAllPersonalPlans((prev) => [created, ...prev]);
+      setActivePersonalPlanId(created.id);
+      setHasUnsavedTechnicalChanges(false);
+      appendNotification({
+        category: 'system',
+        severity: 'success',
+        title: `บันทึก Plan ส่วนตัว: ${created.name}`,
+        message: `อ้างอิงจาก ${selectedPlan.name} (${selectedPlan.version}) — สามารถสลับใช้งานหรือ Reset กลับค่า Master ได้ตลอดเวลา`,
+      });
+      pushToast({
+        type: 'success',
+        title: `บันทึกเป็น Plan ส่วนตัวแล้ว`,
+        description: `"${created.name}" พร้อมใช้งานและสลับกลับค่า Master ได้ตลอดเวลา`,
+      });
+      return created;
+    },
+    [selectedPlan, activeIndicators, riskGuard, activeCustomer.id, appendNotification, pushToast]
+  );
+
+  const loadPersonalPlan = useCallback(
+    (personalPlanId: string) => {
+      const target = allPersonalPlans.find((pp) => pp.id === personalPlanId);
+      if (!target) return;
+      if (!activeCustomer.allowedPlanIds.includes(target.basePlanId)) {
+        pushToast({
+          type: 'danger',
+          title: 'ไม่มีสิทธิ์ใช้งาน Plan ต้นฉบับแล้ว',
+          description: 'Admin ได้ยกเลิกสิทธิ์ของ Master Plan ต้นทาง',
+        });
+        return;
+      }
+      setSelectedPlanId(target.basePlanId);
+      setIndicatorsByPlan((prev) => ({
+        ...prev,
+        [target.basePlanId]: target.indicators.map((ind) => ({
+          ...ind,
+          params: ind.params.map((p) => ({ ...p })),
+        })),
+      }));
+      setRiskGuard({ ...target.riskGuard });
+      setActivePersonalPlanId(target.id);
+      setHasUnsavedTechnicalChanges(false);
+      pushToast({
+        type: 'info',
+        title: `โหลด Plan ส่วนตัว "${target.name}"`,
+        description: `อ้างอิงจาก ${target.basePlanName}`,
+      });
+    },
+    [allPersonalPlans, activeCustomer.allowedPlanIds, pushToast]
+  );
+
+  const deletePersonalPlan = useCallback(
+    (personalPlanId: string) => {
+      const target = allPersonalPlans.find((pp) => pp.id === personalPlanId);
+      if (!target) return;
+      setAllPersonalPlans((prev) => prev.filter((pp) => pp.id !== personalPlanId));
+      if (activePersonalPlanId === personalPlanId) {
+        setActivePersonalPlanId(null);
+      }
+      pushToast({
+        type: 'warning',
+        title: `ลบ Plan ส่วนตัว "${target.name}" แล้ว`,
+      });
+    },
+    [allPersonalPlans, activePersonalPlanId, pushToast]
+  );
+
+  const resetToMasterPlan = useCallback(() => {
+    if (!selectedPlan) return;
+    setIndicatorsByPlan((prev) => ({
+      ...prev,
+      [selectedPlan.id]: selectedPlan.indicators.map((ind) => ({
+        ...ind,
+        enabled: ind.defaultEnabled,
+        params: ind.params.map((p) => ({ ...p, value: p.defaultValue })),
+      })),
+    }));
+    setRiskGuard(defaultRiskGuardForPlan(selectedPlan));
+    setActivePersonalPlanId(null);
+    setHasUnsavedTechnicalChanges(false);
+    pushToast({
+      type: 'info',
+      title: 'Reset กลับเป็นค่า Master Plan แล้ว',
+      description: `คืนค่า Indicator และ Risk Guard เริ่มต้นของ ${selectedPlan.name} (${selectedPlan.version})`,
+    });
+  }, [selectedPlan, pushToast]);
 
   const toggleIndicator = useCallback(
     (indicatorId: string) => {
@@ -1287,10 +1610,20 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     stopBot,
     closePosition,
     engineLogs,
-    allMasterPlans: MASTER_PLANS,
+    allMasterPlans: masterPlans,
+    createMasterPlan,
+    updateMasterPlan,
+    deleteMasterPlan,
     plans,
     selectedPlan,
     selectPlan,
+    personalPlans,
+    activePersonalPlanId,
+    activePersonalPlan,
+    savePersonalPlan,
+    loadPersonalPlan,
+    deletePersonalPlan,
+    resetToMasterPlan,
     activeIndicators,
     toggleIndicator,
     updateIndicatorParam,

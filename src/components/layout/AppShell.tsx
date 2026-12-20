@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Cpu,
   Eye,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -31,12 +32,10 @@ const BASE_NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: Rea
   { id: 'profile', label: 'โปรไฟล์ & บัญชี', shortLabel: 'โปรไฟล์', icon: UserCircle2 },
 ];
 
-const ADMIN_NAV_ITEM: { id: NavTab; label: string; shortLabel: string; icon: React.ElementType } = {
-  id: 'admin',
-  label: 'Admin Register',
-  shortLabel: 'Admin',
-  icon: UserPlus,
-};
+const ADMIN_NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: React.ElementType }[] = [
+  { id: 'cockpit', label: 'Setup Plan Cockpit', shortLabel: 'Cockpit', icon: Gauge },
+  { id: 'admin', label: 'Admin Register', shortLabel: 'Register', icon: UserPlus },
+];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -70,7 +69,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
-  const navItems = role === 'admin' ? [...BASE_NAV_ITEMS, ADMIN_NAV_ITEM] : BASE_NAV_ITEMS;
+  const sidebarNavItems =
+    role === 'admin' ? [...BASE_NAV_ITEMS, ...ADMIN_NAV_ITEMS] : BASE_NAV_ITEMS;
+  const mobileNavItems =
+    role === 'admin'
+      ? [
+          BASE_NAV_ITEMS[0],
+          BASE_NAV_ITEMS[1],
+          ADMIN_NAV_ITEMS[0],
+          ADMIN_NAV_ITEMS[1],
+          BASE_NAV_ITEMS[3],
+        ]
+      : BASE_NAV_ITEMS;
 
   const handleBotToggleClick = () => {
     if (botStatus === 'running') {
@@ -116,10 +126,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         {/* Navigation Links */}
         <nav className="flex-1 space-y-1.5 px-2.5 py-4 xl:px-3.5">
-          {navItems.map((item) => {
+          {sidebarNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
-            const isAdminItem = item.id === 'admin';
+            const isAdminItem = item.id === 'admin' || item.id === 'cockpit';
             return (
               <button
                 key={item.id}
@@ -452,10 +462,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             role === 'admin' ? 'grid-cols-5' : 'grid-cols-4'
           }`}
         >
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
-            const isAdminItem = item.id === 'admin';
+            const isAdminItem = item.id === 'admin' || item.id === 'cockpit';
             return (
               <button
                 key={item.id}
