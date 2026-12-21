@@ -100,7 +100,7 @@ export const LoginView: React.FC = () => {
                   Role: Admin อัตโนมัติ
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  เข้าถึงหน้า Register ลูกค้าใหม่ ผูกโบรกเกอร์ และกำหนดสิทธิ์ Plan เฉพาะรายบุคคล
+                  ลงทะเบียนลูกค้าใหม่ บันทึกบัญชีโบรกเกอร์ สร้าง Plan ใน Cockpit และกำหนดสิทธิ์ Plan เฉพาะรายบุคคล
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/85">
@@ -109,7 +109,7 @@ export const LoginView: React.FC = () => {
                   Role: ลูกค้า (Client)
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  เห็นเฉพาะ Plan ที่ได้รับสิทธิ์ ปรับ Indicator เสริม สั่ง Start/Stop และรับแจ้งเตือนเรียลไทม์
+                  เห็นเฉพาะ Plan ที่ได้รับสิทธิ์ และจัดการข้อมูลส่วนตัว รหัสผ่าน และบัญชีโบรกเกอร์ของตัวเอง
                 </p>
               </div>
             </div>
