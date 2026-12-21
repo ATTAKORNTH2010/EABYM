@@ -1,0 +1,235 @@
+/** Everything the screens show, read in one go per person. The types are in src/types/api.ts. */
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { asCustomer, type Database } from '../db/connect.js';
+import {
+  brokerConnections,
+  brokers,
+  closedTrades,
+  customerPlanGrants,
+  customers,
+  masterPlans,
+  masterPlanVersions,
+  openPositions,
+  packageTierPlans,
+  packageTiers,
+  tradingAccounts,
+  users,
+} from '../db/schema.js';
+import type { AdminData, CustomerData } from '../src/types/api.js';
+import { choiceIsGone } from './http.js';
+
+const profile = {
+  id: users.id,
+  memberCode: users.memberCode,
+  fullName: users.fullName,
+  displayName: users.displayName,
+  email: users.email,
+  phone: customers.phone,
+  tier: packageTiers.name,
+  kycVerified: customers.kycVerified,
+  joinedOn: customers.joinedOn,
+  subscriptionExpiresOn: customers.subscriptionExpiresOn,
+  timezone: customers.timezone,
+  lineHandle: customers.lineHandle,
+  telegramHandle: customers.telegramHandle,
+};
+
+const broker = {
+  id: brokers.id,
+  name: brokers.name,
+  shortCode: brokers.shortCode,
+  platform: brokers.platform,
+  server: brokers.server,
+  accountType: brokers.accountType,
+  leverage: brokers.leverage,
+  commissionPerLot: brokers.commissionPerLot,
+  avgSpreadPips: brokers.avgSpreadPips,
+};
+
+const plan = {
+  id: masterPlanVersions.masterPlanId,
+  name: masterPlanVersions.name,
+  subtitle: masterPlanVersions.subtitle,
+  masterName: masterPlanVersions.masterName,
+  masterBadge: masterPlanVersions.masterBadge,
+  version: masterPlanVersions.versionLabel,
+  updatedAt: masterPlanVersions.createdAt,
+  riskLevel: masterPlanVersions.riskLevel,
+  symbols: masterPlanVersions.symbols,
+  timeframe: masterPlanVersions.timeframe,
+  style: masterPlanVersions.style,
+  monthlyReturnRange: masterPlanVersions.monthlyReturnRange,
+  winRate: masterPlanVersions.winRate,
+  maxDrawdown: masterPlanVersions.maxDrawdown,
+  profitFactor: masterPlanVersions.profitFactor,
+  minCapitalUsd: masterPlanVersions.minCapitalUsd,
+  description: masterPlanVersions.description,
+  defaultLot: masterPlanVersions.defaultLot,
+  defaultRiskPercent: masterPlanVersions.defaultRiskPercent,
+  defaultMaxOrders: masterPlanVersions.defaultMaxOrders,
+  indicators: masterPlanVersions.indicators,
+  cockpit: masterPlanVersions.cockpit,
+};
+
+/** Each plan's highest revision, with the plan */
+export const isLive = sql`${masterPlanVersions.revision} = (
+  select max(newest.revision) from ${masterPlanVersions} newest
+  where newest.master_plan_id = ${masterPlanVersions.masterPlanId}
+)`;
+
+/** The order in which a customer got their plans. Those ticked at registration are equally old. */
+export const firstGranted = [
+  asc(customerPlanGrants.grantedAt),
+  asc(masterPlans.createdAt),
+  asc(masterPlans.id),
+];
+
+export async function adminData(db: Database): Promise<AdminData> {
+  const [people, accounts, grants, plans, shared, tiers, tierPlans] = await Promise.all([
+    db
+      .select({ ...profile, status: customers.status, notes: customers.notes })
+      .from(customers)
+      .innerJoin(users, eq(users.id, customers.userId))
+      .innerJoin(packageTiers, eq(packageTiers.code, customers.packageTierCode))
+      .orderBy(desc(users.createdAt), asc(users.memberCode)),
+    db
+      .select({
+        customerId: tradingAccounts.customerId,
+        id: tradingAccounts.id,
+        accountNumber: tradingAccounts.accountNumber,
+        label: tradingAccounts.label,
+        mode: tradingAccounts.mode,
+        balance: tradingAccounts.balance,
+        brokerName: brokers.name,
+      })
+      .from(tradingAccounts)
+      .innerJoin(brokers, eq(brokers.id, tradingAccounts.brokerId))
+      .orderBy(asc(tradingAccounts.createdAt), asc(tradingAccounts.id)),
+    db
+      .select({
+        customerId: customerPlanGrants.customerId,
+        planId: customerPlanGrants.masterPlanId,
+      })
+      .from(customerPlanGrants),
+    db
+      .select(plan)
+      .from(masterPlanVersions)
+      .innerJoin(masterPlans, eq(masterPlans.id, masterPlanVersions.masterPlanId))
+      .where(and(isLive, isNull(masterPlans.archivedAt)))
+      .orderBy(asc(masterPlans.createdAt), asc(masterPlans.id)),
+    db
+      .select(broker)
+      .from(brokers)
+      .where(isNull(brokers.ownerCustomerId))
+      .orderBy(asc(brokers.name)),
+    db
+      .select({ code: packageTiers.code, name: packageTiers.name })
+      .from(packageTiers)
+      .orderBy(asc(packageTiers.sortOrder)),
+    db.select().from(packageTierPlans),
+  ]);
+
+  return {
+    customers: people.map((person) => ({
+      ...person,
+      planIds: grants.filter((g) => g.customerId === person.id).map((g) => g.planId),
+      accounts: accounts
+        .filter((account) => account.customerId === person.id)
+        .map(({ customerId: _owner, ...account }) => account),
+    })),
+    plans: plans.map((row) => ({
+      ...row,
+      updatedAt: row.updatedAt.toISOString(),
+      activeSubscribers: grants.filter((g) => g.planId === row.id).length,
+    })),
+    brokers: shared,
+    tiers: tiers.map((tier) => ({
+      ...tier,
+      planIds: tierPlans.filter((t) => t.packageTierCode === tier.code).map((t) => t.masterPlanId),
+    })),
+  };
+}
+
+/** Read as the customer, so the database itself leaves out everybody else's rows */
+export function customerData(db: Database, customerId: string): Promise<CustomerData> {
+  return asCustomer(db, customerId, async (tx) => {
+    const [person] = await tx
+      .select(profile)
+      .from(customers)
+      .innerJoin(users, eq(users.id, customers.userId))
+      .innerJoin(packageTiers, eq(packageTiers.code, customers.packageTierCode))
+      .where(eq(customers.userId, customerId));
+    if (!person) throw choiceIsGone();
+
+    const plans = await tx
+      .select({ id: plan.id, name: plan.name })
+      .from(customerPlanGrants)
+      .innerJoin(masterPlans, eq(masterPlans.id, customerPlanGrants.masterPlanId))
+      .innerJoin(masterPlanVersions, and(eq(plan.id, masterPlans.id), isLive))
+      .where(eq(customerPlanGrants.customerId, customerId))
+      .orderBy(...firstGranted);
+
+    const accounts = await tx
+      .select({
+        id: tradingAccounts.id,
+        brokerId: tradingAccounts.brokerId,
+        server: tradingAccounts.server,
+        accountNumber: tradingAccounts.accountNumber,
+        label: tradingAccounts.label,
+        mode: tradingAccounts.mode,
+        currency: tradingAccounts.currency,
+        balance: tradingAccounts.balance,
+        credit: tradingAccounts.credit,
+        marginUsed: tradingAccounts.marginUsed,
+        floatingProfit: sql`(
+          select coalesce(sum(${openPositions.profit} + ${openPositions.swap} + ${openPositions.commission}), 0)
+          from ${openPositions} where ${openPositions.tradingAccountId} = ${tradingAccounts.id}
+        )`.mapWith(Number),
+        syncedAt: tradingAccounts.syncedAt,
+        connection: brokerConnections.status,
+        latencyMs: brokerConnections.latencyMs,
+        vpsRegion: brokerConnections.vpsRegion,
+      })
+      .from(tradingAccounts)
+      .innerJoin(brokerConnections, eq(brokerConnections.tradingAccountId, tradingAccounts.id))
+      .where(eq(tradingAccounts.customerId, customerId))
+      .orderBy(asc(tradingAccounts.createdAt), asc(tradingAccounts.id));
+
+    const trades = await tx
+      .select({
+        id: closedTrades.id,
+        accountId: closedTrades.tradingAccountId,
+        ticket: closedTrades.ticket,
+        symbol: closedTrades.symbol,
+        side: closedTrades.side,
+        lot: closedTrades.lot,
+        profit: closedTrades.netProfit,
+        openedAt: closedTrades.openedAt,
+        closedAt: closedTrades.closedAt,
+        planName: closedTrades.planName,
+        closeReason: closedTrades.closeReason,
+      })
+      .from(closedTrades)
+      .innerJoin(tradingAccounts, eq(tradingAccounts.id, closedTrades.tradingAccountId))
+      .where(eq(tradingAccounts.customerId, customerId))
+      .orderBy(desc(closedTrades.closedAt));
+
+    return {
+      profile: person,
+      plans,
+      brokers: await tx
+        .select(broker)
+        .from(brokers)
+        .orderBy(asc(brokers.createdAt), asc(brokers.name)),
+      accounts: accounts.map((account) => ({
+        ...account,
+        syncedAt: account.syncedAt?.toISOString() ?? null,
+      })),
+      trades: trades.map((trade) => ({
+        ...trade,
+        openedAt: trade.openedAt.toISOString(),
+        closedAt: trade.closedAt.toISOString(),
+      })),
+    };
+  });
+}

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { eq } from 'drizzle-orm';
-import { Client } from 'pg';
+import type { Client } from 'pg';
 import { computePlanConfigHash } from '../src/data/knowledgeLibrary';
 import {
   INITIAL_ACCOUNTS,
@@ -32,37 +32,24 @@ import type {
   TradeRecord,
   TradingAccount,
 } from '../src/types/trading';
-import { asCustomer, connectionString, type Database, toDatabase, type Transaction } from './connect.js';
-import { migrateDatabase, readLabel } from './migrate.js';
+import { asCustomer, type Database, toDatabase, type Transaction } from './connect.js';
+import { migrateDatabase } from './migrate.js';
 import { hashPassword, verifyPassword } from './password.js';
 import * as t from './schema.js';
 import { seed } from './seed.js';
+import { createTestDatabase, type TestDatabase } from './test-database.js';
 
-const testDatabase = `eabym_test_${Date.now()}`;
-let server: Client;
+let testDatabase: TestDatabase;
 let client: Client;
 let db: Database;
 
 before(async () => {
-  const url = new URL(connectionString('DATABASE_URL_UNPOOLED'));
-  server = new Client({ connectionString: url.toString() });
-  await server.connect();
-  assert.notEqual((await readLabel(server)).label, 'production');
-  await server.query(`create database ${testDatabase}`);
-
-  url.pathname = `/${testDatabase}`;
-  client = new Client({ connectionString: url.toString() });
-  await client.connect();
+  testDatabase = await createTestDatabase();
+  client = testDatabase.client;
   db = toDatabase(client);
-  await migrateDatabase(client, 'preview');
-  await seed(client);
 });
 
-after(async () => {
-  await client?.end();
-  await server?.query(`drop database if exists ${testDatabase} with (force)`);
-  await server?.end();
-});
+after(() => testDatabase?.drop());
 
 const REFUSED = '42501'; // no permission, or a row level security rule
 const BREAKS_A_CHECK = '23514';
@@ -97,9 +84,9 @@ test('a migration that changed after it ran stops the build', async () => {
 
 test('real and sample data stay apart', async () => {
   await assert.rejects(migrateDatabase(client, 'production'), /This is the preview database/);
-  await client.query(`comment on database ${testDatabase} is 'production'`);
+  await client.query(`comment on database ${testDatabase.name} is 'production'`);
   await assert.rejects(seed(client), /Sample data is for the preview database/);
-  await client.query(`comment on database ${testDatabase} is 'preview'`);
+  await client.query(`comment on database ${testDatabase.name} is 'preview'`);
 });
 
 // ---------------------------------------------------------------- Every value on screen has a place
@@ -142,9 +129,9 @@ test('master plans keep every Cockpit value and their HASH', async () => {
       timeframe: row.timeframe,
       style: row.style,
       monthlyReturnRange: row.monthlyReturnRange,
-      winRate: row.winRate!,
-      maxDrawdown: row.maxDrawdown!,
-      profitFactor: row.profitFactor!,
+      winRate: row.winRate,
+      maxDrawdown: row.maxDrawdown,
+      profitFactor: row.profitFactor,
       minCapitalUsd: row.minCapitalUsd,
       activeSubscribers: grants.filter((grant) => grant.masterPlanId === row.masterPlanId).length,
       description: row.description,

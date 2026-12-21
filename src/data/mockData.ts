@@ -7,7 +7,6 @@ import type {
   NotificationItem,
   NotificationSettings,
   OpenPosition,
-  RiskGuardConfig,
   TradeRecord,
   TradingAccount,
 } from '../types/trading';
@@ -1043,21 +1042,6 @@ export const MASTER_PLANS: MasterPlan[] = [
     ],
   },
 ];
-
-export const INITIAL_RISK_GUARD: RiskGuardConfig = {
-  lotMode: 'auto_risk',
-  fixedLot: 0.1,
-  riskPercentPerTrade: 1.5,
-  maxDailyLossPercent: 4.5,
-  maxDrawdownStopPercent: 10.0,
-  maxOpenOrders: 4,
-  maxTradesPerDay: 6,
-  minRewardRisk: 1.5,
-  maxSpreadX: 2.5,
-  sessionFilter: 'london_ny',
-  newsFilterMinutes: 30,
-  flatBy: 'pre_rollover',
-};
 
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {

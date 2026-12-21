@@ -15,17 +15,17 @@ import {
   INITIAL_NOTIFICATIONS,
   INITIAL_NOTIFICATION_SETTINGS,
   INITIAL_POSITIONS,
-  INITIAL_RISK_GUARD,
   INITIAL_TRADE_HISTORY,
   MASTER_PLANS,
 } from '../src/data/mockData';
-import type { MasterPlan, RiskGuardConfig, UserProfile } from '../src/types/trading';
+import { riskGuardOfPlan } from '../src/data/riskGuard';
+import type { UserProfile } from '../src/types/trading';
 import { connectionString, toDatabase } from './connect.js';
 import { readLabel } from './migrate.js';
 import { hashPassword } from './password.js';
 import * as tables from './schema.js';
 
-/** Default plans are the same as TIER_DEFAULT_PLANS in AdminRegisterView.tsx */
+/** The packages, and the plans ticked by default for a new customer on each */
 const TIERS: Record<UserProfile['tier'], { code: string; planIds: string[] }> = {
   Starter: { code: 'starter', planIds: ['plan-steady-trend'] },
   'Pro Trader': { code: 'pro_trader', planIds: ['plan-gold-scalper', 'plan-steady-trend'] },
@@ -53,23 +53,6 @@ function toMoment(thai: string): Date {
       ? toDate(thai.slice(0, thai.indexOf(time)))
       : '2026-12-05';
   return new Date(`${day}T${time}+07:00`);
-}
-
-/** Same as defaultRiskGuardForPlan in TradingContext.tsx */
-function riskGuardOf(plan: MasterPlan): RiskGuardConfig {
-  const gate = plan.cockpit?.dayTraderGate;
-  return {
-    ...INITIAL_RISK_GUARD,
-    fixedLot: plan.defaultLot,
-    riskPercentPerTrade: plan.defaultRiskPercent,
-    maxOpenOrders: plan.defaultMaxOrders,
-    ...(gate && {
-      maxTradesPerDay: gate.maxTradesPerDay,
-      minRewardRisk: gate.minRewardRisk,
-      maxSpreadX: gate.maxSpreadX,
-      flatBy: gate.flatBy,
-    }),
-  };
 }
 
 const withoutHash = (ticket: string) => ticket.replace('#', '');
@@ -208,7 +191,7 @@ export async function seed(client: Client): Promise<void> {
           tradingAccountId: idOf(account.id),
           masterPlanId: idOf(plan.id),
           indicators: plan.indicators,
-          ...riskGuardOf(plan),
+          ...riskGuardOfPlan(plan),
         };
       })
     );

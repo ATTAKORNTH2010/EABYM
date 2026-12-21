@@ -10,12 +10,10 @@ import {
   Flame,
   Gauge,
   Layers,
-  Lock,
   Plus,
   Radar,
   Save,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
   Trash2,
   X,
@@ -34,39 +32,18 @@ import {
   createDefaultCockpitPreset,
   instantiateIndicatorFromTemplate,
 } from '../../data/knowledgeLibrary';
+import type { AdminData, PlanInput } from '../../types/api';
 import type {
   FlatByRule,
   IndicatorConfig,
   MasterPlan,
   MtfProfile,
-  PlanCockpitPreset,
-  RiskLevel,
   SlRule,
 } from '../../types/trading';
 import { RiskBadge } from '../common/StatusBadge';
 
-interface PlanDraft {
+interface PlanDraft extends PlanInput {
   editingId: string | null; // null = Creating New Plan (Full Unfolded Flight Deck)
-  name: string;
-  version: string;
-  subtitle: string;
-  description: string;
-  masterName: string;
-  masterBadge: string;
-  riskLevel: RiskLevel;
-  symbols: string[];
-  timeframe: string;
-  style: string;
-  monthlyReturnRange: string;
-  winRate: number;
-  maxDrawdown: number;
-  profitFactor: number;
-  minCapitalUsd: number;
-  defaultLot: number;
-  defaultRiskPercent: number;
-  defaultMaxOrders: number;
-  indicators: IndicatorConfig[];
-  cockpit: PlanCockpitPreset;
 }
 
 function planToDraft(plan: MasterPlan): PlanDraft {
@@ -83,9 +60,6 @@ function planToDraft(plan: MasterPlan): PlanDraft {
     timeframe: plan.timeframe,
     style: plan.style,
     monthlyReturnRange: plan.monthlyReturnRange,
-    winRate: plan.winRate,
-    maxDrawdown: plan.maxDrawdown,
-    profitFactor: plan.profitFactor,
     minCapitalUsd: plan.minCapitalUsd,
     defaultLot: plan.defaultLot,
     defaultRiskPercent: plan.defaultRiskPercent,
@@ -107,7 +81,7 @@ function planToDraft(plan: MasterPlan): PlanDraft {
   };
 }
 
-function createEmptyDraft(): PlanDraft {
+function createEmptyDraft(masterName: string): PlanDraft {
   const defaultIndicators: IndicatorConfig[] = [
     instantiateIndicatorFromTemplate(KNOWLEDGE_INDICATOR_LIBRARY[0], 'core', true), // CANDLE
     instantiateIndicatorFromTemplate(KNOWLEDGE_INDICATOR_LIBRARY[1], 'core', true), // PA_MTF
@@ -123,16 +97,13 @@ function createEmptyDraft(): PlanDraft {
     subtitle: 'แผนสร้างใหม่จากคลังความรู้ Basic-Trade + Day-Trader Risk Gate',
     description:
       'ผสานการอ่านโครงสร้างตลาด MTF + แท่งเทียนยืนยันแท่งปิด (shift 1) และผ่าน Risk Gate คุม R:R และลิมิตรายวันก่อนเปิดออเดอร์ทุกไม้',
-    masterName: 'Admin Chief',
+    masterName,
     masterBadge: 'KB Certified',
     riskLevel: 'medium',
     symbols: ['XAUUSD'],
     timeframe: 'M15',
     style: 'Price Action + Candlestick',
-    monthlyReturnRange: '+6% – 10%',
-    winRate: 62.0,
-    maxDrawdown: 5.0,
-    profitFactor: 2.0,
+    monthlyReturnRange: '',
     minCapitalUsd: 1000,
     defaultLot: 0.1,
     defaultRiskPercent: 1.0,
@@ -269,21 +240,16 @@ const CockpitSlider: React.FC<{
   );
 };
 
-export const AdminPlanCockpitView: React.FC = () => {
-  const {
-    role,
-    isAdminAccount,
-    exitCustomerPreview,
-    logout,
-    allMasterPlans,
-    customers,
-    createMasterPlan,
-    updateMasterPlan,
-    deleteMasterPlan,
-    pushToast,
-  } = useTrading();
+export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) => {
+  const { plans: allMasterPlans, customers } = admin;
+  const { session, saveMasterPlan, deleteMasterPlan, pushToast, isBusy } = useTrading();
+  const adminName = session?.user?.displayName ?? '';
 
-  const [draft, setDraft] = useState<PlanDraft>(() => planToDraft(allMasterPlans[0]));
+  /** The first plan, or a new one while there are none */
+  const firstDraft = (plans: MasterPlan[]): PlanDraft =>
+    plans.length > 0 ? planToDraft(plans[0]) : createEmptyDraft(adminName);
+
+  const [draft, setDraft] = useState<PlanDraft>(() => firstDraft(allMasterPlans));
   const [libFilter, setLibFilter] = useState<'all' | 'Basic-Trade' | 'Day-Trader' | 'Classic'>(
     'all'
   );
@@ -298,50 +264,12 @@ export const AdminPlanCockpitView: React.FC = () => {
     return ((1 / (1 + r)) * 100).toFixed(1);
   }, [draft.cockpit.dayTraderGate.minRewardRisk]);
 
-  // Strict Admin-Only Guard
-  if (role !== 'admin') {
-    return (
-      <div className="mx-auto max-w-lg py-12">
-        <div className="rounded-2xl border border-rose-500/30 bg-white p-6 text-center shadow-sm dark:bg-[#111827]">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h1 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-            เฉพาะผู้ดูแลระบบ (Admin Cockpit Only)
-          </h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
-            แผงควบคุมสร้างและตั้งค่า Master Plan สงวนไว้สำหรับผู้ดูแลระบบเท่านั้น
-          </p>
-          {isAdminAccount ? (
-            <button
-              type="button"
-              onClick={exitCustomerPreview}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              กลับสู่โหมดผู้ดูแลระบบ (Admin)
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={logout}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <Lock className="h-4 w-4" />
-              ออกจากระบบเพื่อเข้าสู่ระบบด้วยบัญชี Admin
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   const handleLoadPlan = (plan: MasterPlan) => {
     setDraft(planToDraft(plan));
   };
 
   const handleNewPlan = () => {
-    setDraft(createEmptyDraft());
+    setDraft(createEmptyDraft(adminName));
     pushToast({
       type: 'info',
       title: 'เปิดแผงควบคุมเต็มรูปแบบสำหรับสร้าง Plan ใหม่',
@@ -364,7 +292,7 @@ export const AdminPlanCockpitView: React.FC = () => {
     });
   };
 
-  const handleSavePlan = () => {
+  const handleSavePlan = async () => {
     if (!draft.name.trim()) {
       pushToast({ type: 'warning', title: 'กรุณาระบุชื่อ Plan' });
       return;
@@ -378,47 +306,28 @@ export const AdminPlanCockpitView: React.FC = () => {
       return;
     }
 
-    const payload: Omit<MasterPlan, 'id' | 'updatedAt' | 'activeSubscribers'> = {
+    const { editingId, ...values } = draft;
+    const subtitle = draft.subtitle.trim() || 'กลยุทธ์ที่ออกแบบจากคลังความรู้ EABYM';
+    const saved = await saveMasterPlan(editingId, {
+      ...values,
       name: draft.name.trim(),
       version: draft.version.trim() || 'v1.0',
-      subtitle: draft.subtitle.trim() || 'กลยุทธ์ที่ออกแบบจากคลังความรู้ EABYM',
-      description: draft.description.trim() || draft.subtitle.trim(),
-      masterName: draft.masterName.trim() || 'Admin Chief',
+      subtitle,
+      description: draft.description.trim() || subtitle,
+      masterName: draft.masterName.trim() || adminName,
       masterBadge: draft.masterBadge.trim() || 'KB Certified',
-      riskLevel: draft.riskLevel,
-      symbols: draft.symbols,
-      timeframe: draft.timeframe,
-      style: draft.style,
-      monthlyReturnRange: draft.monthlyReturnRange,
-      winRate: draft.winRate,
-      maxDrawdown: draft.maxDrawdown,
-      profitFactor: draft.profitFactor,
-      minCapitalUsd: draft.minCapitalUsd,
-      defaultLot: draft.defaultLot,
-      defaultRiskPercent: draft.defaultRiskPercent,
-      defaultMaxOrders: draft.defaultMaxOrders,
-      indicators: draft.indicators,
-      cockpit: draft.cockpit,
-    };
-
-    if (draft.editingId) {
-      updateMasterPlan(draft.editingId, payload);
-    } else {
-      const created = createMasterPlan(payload);
-      setDraft(planToDraft(created));
-    }
+      monthlyReturnRange: draft.monthlyReturnRange.trim() || '-',
+    });
+    const stored = saved?.admin.plans.find((plan) => plan.id === saved.planId);
+    if (stored) setDraft(planToDraft(stored));
   };
 
-  const handleConfirmDelete = () => {
-    if (!deleteConfirmId) return;
-    const ok = deleteMasterPlan(deleteConfirmId);
-    if (ok) {
-      const remaining = allMasterPlans.filter((p) => p.id !== deleteConfirmId);
-      if (remaining.length > 0) {
-        setDraft(planToDraft(remaining[0]));
-      }
-    }
+  const planToDelete = allMasterPlans.find((plan) => plan.id === deleteConfirmId);
+  const handleConfirmDelete = async () => {
+    if (!planToDelete) return;
     setDeleteConfirmId(null);
+    const left = await deleteMasterPlan(planToDelete);
+    if (left) setDraft(firstDraft(left.plans));
   };
 
   const toggleSymbol = (sym: string) => {
@@ -484,7 +393,7 @@ export const AdminPlanCockpitView: React.FC = () => {
     (item) => libFilter === 'all' || item.source === libFilter
   );
   const affectedCustomersForDelete = deleteConfirmId
-    ? customers.filter((c) => c.allowedPlanIds.includes(deleteConfirmId)).length
+    ? customers.filter((c) => c.planIds.includes(deleteConfirmId)).length
     : 0;
 
   const BAY_SHORTCUTS = [
@@ -553,7 +462,7 @@ export const AdminPlanCockpitView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {isNewMode ? (
+            {isNewMode && allMasterPlans.length > 0 && (
               <button
                 type="button"
                 onClick={() => handleLoadPlan(allMasterPlans[0])}
@@ -562,7 +471,8 @@ export const AdminPlanCockpitView: React.FC = () => {
                 <ArrowLeft className="h-3.5 w-3.5" />
                 กลับดู Plan เดิม
               </button>
-            ) : (
+            )}
+            {!isNewMode && (
               <button
                 type="button"
                 onClick={handleNewPlan}
@@ -596,7 +506,8 @@ export const AdminPlanCockpitView: React.FC = () => {
             <button
               type="button"
               onClick={handleSavePlan}
-              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98] sm:col-span-1"
+              disabled={isBusy}
+              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60 sm:col-span-1"
             >
               <Save className="h-4 w-4" />
               {isNewMode ? 'สร้างและบันทึก Plan ใหม่' : 'บันทึกการแก้ไข Plan'}
@@ -639,7 +550,7 @@ export const AdminPlanCockpitView: React.FC = () => {
 
           {allMasterPlans.map((plan) => {
             const isSelected = draft.editingId === plan.id;
-            const grantedCount = customers.filter((c) => c.allowedPlanIds.includes(plan.id)).length;
+            const grantedCount = customers.filter((c) => c.planIds.includes(plan.id)).length;
             return (
               <button
                 key={plan.id}
@@ -718,7 +629,7 @@ export const AdminPlanCockpitView: React.FC = () => {
             </h2>
           </div>
           <span className="font-mono-num rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] text-sky-300">
-            {draft.editingId ?? 'NEW-PLAN-SETUP'}
+            {draft.editingId ? `PLAN ${draft.editingId.slice(-8)}` : 'NEW-PLAN-SETUP'}
           </span>
         </div>
 
@@ -882,6 +793,7 @@ export const AdminPlanCockpitView: React.FC = () => {
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, monthlyReturnRange: e.target.value }))
                   }
+                  placeholder="ไม่ระบุ"
                   className="font-mono-num mt-0.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-emerald-300"
                 />
               </div>
@@ -2021,7 +1933,8 @@ export const AdminPlanCockpitView: React.FC = () => {
           <button
             type="button"
             onClick={handleSavePlan}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98]"
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             {isNewMode ? 'สร้างและบันทึก Plan ใหม่' : 'บันทึกการแก้ไข Plan'}
@@ -2043,7 +1956,8 @@ export const AdminPlanCockpitView: React.FC = () => {
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   คุณกำลังจะลบแผน{' '}
-                  <strong className="text-slate-900 dark:text-white">{draft.name}</strong> ออกจากระบบ
+                  <strong className="text-slate-900 dark:text-white">{planToDelete?.name}</strong>{' '}
+                  ออกจากระบบ
                   {affectedCustomersForDelete > 0 && (
                     <>
                       {' '}

@@ -3,7 +3,6 @@ import {
   BadgeCheck,
   BarChart3,
   Building2,
-  CheckCircle2,
   CreditCard,
   Edit3,
   Globe,
@@ -16,36 +15,40 @@ import {
   ShieldCheck,
   User,
   Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
+import { formatDay, formatDuration, formatMoment, formatTimezone } from '../../format';
+import type { Account, Broker, CustomerData } from '../../types/api';
 import { AccountModeBadge, formatMoney } from '../common/StatusBadge';
 
 type ProfileSection = 'all' | 'user' | 'broker' | 'account' | 'trading';
 
-export const ProfileView: React.FC = () => {
+/** In place of the plan's name */
+const OPENED_BY_HAND = 'เปิดออเดอร์เอง';
+
+export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Account }> = ({
+  customer,
+  activeAccount,
+}) => {
+  const { profile, plans, brokers, accounts, trades } = customer;
   const {
-    user,
+    session,
     updateUser,
-    brokers,
-    activeBroker,
-    brokerCredentials,
-    isBrokerConfigured,
-    testingBrokerId,
-    testBrokerConnection,
     switchAccountBroker,
     addBrokerConnection,
-    setActiveTab,
-    accounts,
-    activeAccount,
     setActiveAccountId,
-    plans,
-    activeHistory,
-    equity,
-    floatingPnl,
-    freeMargin,
-    marginLevel,
+    isBusy,
   } = useTrading();
+
+  /** An Admin only looks */
+  const canEdit = session?.user?.role === 'customer';
+
+  const activeBroker = brokers.find((b) => b.id === activeAccount.brokerId);
+  const isConnected = activeAccount.connection === 'connected';
+  const equity = activeAccount.balance + activeAccount.credit + activeAccount.floatingProfit;
+  const freeMargin = Math.max(0, equity - activeAccount.marginUsed);
 
   const [sectionFilter, setSectionFilter] = useState<ProfileSection>('all');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'win' | 'loss'>('all');
@@ -53,16 +56,23 @@ export const ProfileView: React.FC = () => {
 
   // Edit Profile Modal state
   const [editUserOpen, setEditUserOpen] = useState(false);
-  const [formName, setFormName] = useState(user.fullName);
-  const [formEmail, setFormEmail] = useState(user.email);
-  const [formPhone, setFormPhone] = useState(user.phone);
+  const [formName, setFormName] = useState('');
+  const [formEmail, setFormEmail] = useState('');
+  const [formPhone, setFormPhone] = useState('');
+  const [formPassword, setFormPassword] = useState('');
+  const isNewEmail = formEmail.trim() !== profile.email;
 
   // Add Broker Modal state
   const [addBrokerOpen, setAddBrokerOpen] = useState(false);
   const [newBrokerName, setNewBrokerName] = useState('');
-  const [newBrokerPlatform, setNewBrokerPlatform] = useState<'MT5' | 'MT4' | 'cTrader'>('MT5');
+  const [newBrokerPlatform, setNewBrokerPlatform] = useState<Broker['platform']>('MT5');
   const [newBrokerServer, setNewBrokerServer] = useState('');
-  const [newBrokerLeverage, setNewBrokerLeverage] = useState('1:500');
+  const [newBrokerLeverage, setNewBrokerLeverage] = useState(500);
+
+  const activeHistory = useMemo(
+    () => trades.filter((t) => t.accountId === activeAccount.id),
+    [trades, activeAccount.id]
+  );
 
   // Trading Statistics
   const tradeStats = useMemo(() => {
@@ -71,55 +81,52 @@ export const ProfileView: React.FC = () => {
     const losses = activeHistory.filter((t) => t.profit <= 0);
     const grossWin = wins.reduce((s, t) => s + t.profit, 0);
     const grossLoss = Math.abs(losses.reduce((s, t) => s + t.profit, 0));
-    const netProfit = activeHistory.reduce((s, t) => s + t.profit, 0);
-    const winRate = total > 0 ? (wins.length / total) * 100 : 0;
-    const profitFactor = grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? 3.5 : 0;
-    return { total, wins: wins.length, losses: losses.length, netProfit, winRate, profitFactor };
+    return {
+      total,
+      wins: wins.length,
+      losses: losses.length,
+      netProfit: grossWin - grossLoss,
+      winRate: total > 0 ? `${((wins.length / total) * 100).toFixed(1)}%` : '-',
+      // Cannot be worked out before the first loss
+      profitFactor: grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : '-',
+    };
   }, [activeHistory]);
 
   const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
     return activeHistory.filter((item) => {
       if (historyFilter === 'win' && item.profit <= 0) return false;
       if (historyFilter === 'loss' && item.profit > 0) return false;
-      if (historySearch.trim()) {
-        const q = historySearch.toLowerCase();
-        return (
-          item.symbol.toLowerCase().includes(q) ||
-          item.planName.toLowerCase().includes(q) ||
-          item.ticket.toLowerCase().includes(q)
-        );
-      }
-      return true;
+      return [item.symbol, item.planName ?? OPENED_BY_HAND, `#${item.ticket}`].some((value) =>
+        value.toLowerCase().includes(q)
+      );
     });
   }, [activeHistory, historyFilter, historySearch]);
 
   const showSection = (sec: Exclude<ProfileSection, 'all'>) =>
     sectionFilter === 'all' || sectionFilter === sec;
 
-  const handleSaveUser = (e: React.FormEvent) => {
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateUser({
-      fullName: formName.trim() || user.fullName,
-      email: formEmail.trim() || user.email,
-      phone: formPhone.trim() || user.phone,
+    const isSaved = await updateUser({
+      fullName: formName,
+      email: formEmail.trim(),
+      phone: formPhone,
+      currentPassword: isNewEmail ? formPassword : undefined,
     });
-    setEditUserOpen(false);
+    if (isSaved) setEditUserOpen(false);
   };
 
-  const handleAddBroker = (e: React.FormEvent) => {
+  const handleAddBroker = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBrokerName.trim() || !newBrokerServer.trim()) return;
-    addBrokerConnection({
-      name: newBrokerName.trim(),
-      shortCode: newBrokerName.trim().slice(0, 2).toUpperCase(),
+    const isSaved = await addBrokerConnection({
+      accountId: activeAccount.id,
+      name: newBrokerName,
       platform: newBrokerPlatform,
-      server: newBrokerServer.trim(),
-      accountType: 'Raw Spread',
+      server: newBrokerServer,
       leverage: newBrokerLeverage,
-      vpsRegion: 'Singapore (SG-1)',
-      commissionPerLot: 3.5,
-      avgSpreadPips: 0.4,
     });
+    if (!isSaved) return;
     setNewBrokerName('');
     setNewBrokerServer('');
     setAddBrokerOpen(false);
@@ -174,31 +181,34 @@ export const ProfileView: React.FC = () => {
                   ข้อมูลผู้ใช้ (User Profile)
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormName(user.fullName);
-                  setFormEmail(user.email);
-                  setFormPhone(user.phone);
-                  setEditUserOpen(true);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Edit3 className="h-3 w-3" />
-                แก้ไข
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormName(profile.fullName);
+                    setFormEmail(profile.email);
+                    setFormPhone(profile.phone ?? '');
+                    setFormPassword('');
+                    setEditUserOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <Edit3 className="h-3 w-3" />
+                  แก้ไข
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-3.5">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-lg font-bold text-white shadow-md">
-                {user.displayName.slice(0, 2).toUpperCase()}
+                {profile.displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
-                    {user.fullName}
+                    {profile.fullName}
                   </h3>
-                  {user.kycVerified && (
+                  {profile.kycVerified && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/[0.12] px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
                       <BadgeCheck className="h-3 w-3" />
                       KYC Verified
@@ -206,8 +216,10 @@ export const ProfileView: React.FC = () => {
                   )}
                 </div>
                 <p className="font-mono-num mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  ID: {user.id} • แพ็กเกจ{' '}
-                  <span className="font-semibold text-sky-600 dark:text-sky-400">{user.tier}</span>
+                  ID: {profile.memberCode} • แพ็กเกจ{' '}
+                  <span className="font-semibold text-sky-600 dark:text-sky-400">
+                    {profile.tier}
+                  </span>
                 </p>
               </div>
             </div>
@@ -218,7 +230,9 @@ export const ProfileView: React.FC = () => {
                   <Mail className="h-3.5 w-3.5" />
                   อีเมล
                 </span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">{user.email}</span>
+                <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">
+                  {profile.email}
+                </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
@@ -226,7 +240,7 @@ export const ProfileView: React.FC = () => {
                   เบอร์โทรศัพท์
                 </span>
                 <span className="font-mono-num font-medium text-slate-800 dark:text-slate-200">
-                  {user.phone}
+                  {profile.phone ?? '-'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -235,7 +249,7 @@ export const ProfileView: React.FC = () => {
                   โซนเวลา
                 </span>
                 <span className="font-medium text-slate-800 dark:text-slate-200">
-                  {user.timezone}
+                  {formatTimezone(profile.timezone)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -244,19 +258,17 @@ export const ProfileView: React.FC = () => {
                   อายุสมาชิก
                 </span>
                 <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                  หมดอายุ {user.subscriptionExpiry}
+                  หมดอายุ {formatDay(profile.subscriptionExpiresOn)}
                 </span>
               </div>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                LINE: {user.lineHandle}
+              <span className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-300">
+                LINE: {profile.lineHandle ?? 'ยังไม่ระบุ'}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 dark:text-sky-300">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Telegram: {user.telegramHandle}
+              <span className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 dark:text-sky-300">
+                Telegram: {profile.telegramHandle ?? 'ยังไม่ระบุ'}
               </span>
             </div>
 
@@ -298,32 +310,30 @@ export const ProfileView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => testBrokerConnection(activeBroker.id)}
-                  disabled={testingBrokerId === activeBroker.id}
+                  disabled
+                  title="ใช้ได้เมื่อระบบเชื่อมต่อ MT4/MT5 แล้ว"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 text-sky-500 ${
-                      testingBrokerId === activeBroker.id ? 'animate-spin' : ''
-                    }`}
-                  />
+                  <RefreshCw className="h-3.5 w-3.5 text-sky-500" />
                   ทดสอบ Ping
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAddBrokerOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  เพิ่มโบรกเกอร์
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setAddBrokerOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    เพิ่มโบรกเกอร์
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Active Broker Spotlight */}
             <div
               className={`rounded-xl border p-3.5 ${
-                isBrokerConfigured
+                isConnected
                   ? 'border-emerald-500/25 bg-emerald-500/[0.05] dark:bg-emerald-500/[0.06]'
                   : 'border-amber-500/35 bg-amber-500/[0.06]'
               }`}
@@ -331,44 +341,37 @@ export const ProfileView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">
-                    {isBrokerConfigured ? activeBroker.shortCode : '--'}
+                    {activeBroker?.shortCode}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-slate-900 dark:text-white">
-                        {isBrokerConfigured ? brokerCredentials.brokerName : 'ยังไม่ระบุโบรกเกอร์'}
+                        {activeBroker?.name}
                       </span>
-                      {isBrokerConfigured && (
-                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">
-                          {activeBroker.platform}
-                        </span>
-                      )}
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">
+                        {activeBroker?.platform}
+                      </span>
                     </div>
                     <p className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
-                      Server: {isBrokerConfigured ? brokerCredentials.server : 'ยังไม่ได้กรอก'}
+                      Server: {activeAccount.server ?? 'ยังไม่ระบุ'}
                     </p>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  {isBrokerConfigured ? (
+                  {isConnected ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                       <Wifi className="h-3.5 w-3.5" />
-                      Connected ({activeBroker.latencyMs} ms)
+                      Connected ({activeAccount.latencyMs ?? '-'} ms)
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('dashboard')}
-                      className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-600 hover:bg-amber-500/25 dark:text-amber-300"
-                    >
-                      กรอก Server/Password →
-                    </button>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                      <WifiOff className="h-3.5 w-3.5" />
+                      ยังไม่ได้เชื่อมต่อ MT4/MT5
+                    </span>
                   )}
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {isBrokerConfigured
-                      ? `Server: ${brokerCredentials.server} • VPS: ${activeBroker.vpsRegion}`
-                      : 'ลูกค้าต้องกรอก โบรกเกอร์/Server/Password ก่อน Start EA'}
+                    VPS: {activeAccount.vpsRegion ?? '-'}
                   </p>
                 </div>
               </div>
@@ -377,25 +380,27 @@ export const ProfileView: React.FC = () => {
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">ประเภทบัญชี</span>
                   <p className="font-semibold text-slate-800 dark:text-slate-100">
-                    {activeBroker.accountType}
+                    {activeBroker?.accountType ?? '-'}
                   </p>
                 </div>
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">Leverage</span>
                   <p className="font-mono-num font-semibold text-slate-800 dark:text-slate-100">
-                    {activeBroker.leverage}
+                    {activeBroker?.leverage ? `1:${activeBroker.leverage}` : '-'}
                   </p>
                 </div>
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">Avg. Spread</span>
                   <p className="font-mono-num font-semibold text-slate-800 dark:text-slate-100">
-                    {activeBroker.avgSpreadPips} pips
+                    {activeBroker?.avgSpreadPips == null ? '-' : `${activeBroker.avgSpreadPips} pips`}
                   </p>
                 </div>
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">Commission</span>
                   <p className="font-mono-num font-semibold text-slate-800 dark:text-slate-100">
-                    ${activeBroker.commissionPerLot}/Lot
+                    {activeBroker?.commissionPerLot == null
+                      ? '-'
+                      : `$${activeBroker.commissionPerLot}/Lot`}
                   </p>
                 </div>
               </div>
@@ -408,12 +413,13 @@ export const ProfileView: React.FC = () => {
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {brokers.map((b) => {
-                  const isActive = b.id === activeBroker.id;
+                  const isActive = b.id === activeAccount.brokerId;
                   return (
                     <button
                       key={b.id}
                       type="button"
-                      onClick={() => !isActive && switchAccountBroker(b.id)}
+                      disabled={isActive || !canEdit || isBusy}
+                      onClick={() => switchAccountBroker(b)}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${
                         isActive
                           ? 'border-sky-500/40 bg-sky-500/10'
@@ -429,18 +435,20 @@ export const ProfileView: React.FC = () => {
                           <span className="text-[10px] text-slate-400">{b.platform}</span>
                         </div>
                         <p className="font-mono-num truncate text-[10px] text-slate-500 dark:text-slate-400">
-                          {b.server}
+                          {b.server ?? '-'}
                         </p>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          isActive
-                            ? 'bg-sky-500 text-white'
-                            : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                        }`}
-                      >
-                        {isActive ? 'ใช้งานอยู่' : 'เลือกใช้'}
-                      </span>
+                      {(isActive || canEdit) && (
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isActive
+                              ? 'bg-sky-500 text-white'
+                              : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {isActive ? 'ใช้งานอยู่' : 'เลือกใช้'}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -461,7 +469,8 @@ export const ProfileView: React.FC = () => {
               </h2>
             </div>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              อัปเดตล่าสุด: {activeAccount.lastSynced}
+              อัปเดตล่าสุด:{' '}
+              {activeAccount.syncedAt ? formatMoment(activeAccount.syncedAt) : 'ยังไม่มีข้อมูลจาก MT4/MT5'}
             </span>
           </div>
 
@@ -502,7 +511,7 @@ export const ProfileView: React.FC = () => {
                     </p>
                     {selected && (
                       <span className="mt-1 inline-block text-[10px] font-semibold text-sky-600 dark:text-sky-400">
-                        กำลังเชื่อมต่อ EA
+                        กำลังดูบัญชีนี้
                       </span>
                     )}
                   </div>
@@ -518,9 +527,9 @@ export const ProfileView: React.FC = () => {
               { label: 'Equity', value: formatMoney(equity) },
               {
                 label: 'Floating P/L',
-                value: formatMoney(floatingPnl, true),
+                value: formatMoney(activeAccount.floatingProfit, true),
                 color:
-                  floatingPnl >= 0
+                  activeAccount.floatingProfit >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400',
               },
@@ -528,7 +537,10 @@ export const ProfileView: React.FC = () => {
               { label: 'Free Margin', value: formatMoney(freeMargin) },
               {
                 label: 'Margin Level',
-                value: marginLevel > 0 ? `${Math.round(marginLevel).toLocaleString()}%` : '∞',
+                value:
+                  activeAccount.marginUsed > 0
+                    ? `${Math.round((equity / activeAccount.marginUsed) * 100).toLocaleString()}%`
+                    : '∞',
                 color: 'text-sky-600 dark:text-sky-400',
               },
             ].map((item) => (
@@ -582,7 +594,7 @@ export const ProfileView: React.FC = () => {
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Win Rate</p>
               <p className="font-mono-num mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                {tradeStats.winRate.toFixed(1)}%
+                {tradeStats.winRate}
               </p>
               <p className="text-[10px] text-slate-400">
                 ชนะ {tradeStats.wins} / แพ้ {tradeStats.losses} ไม้
@@ -591,7 +603,7 @@ export const ProfileView: React.FC = () => {
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Profit Factor</p>
               <p className="font-mono-num mt-1 text-lg font-bold text-sky-600 dark:text-sky-400">
-                {tradeStats.profitFactor.toFixed(2)}
+                {tradeStats.profitFactor}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
@@ -599,7 +611,6 @@ export const ProfileView: React.FC = () => {
               <p className="font-mono-num mt-1 text-lg font-bold text-slate-900 dark:text-white">
                 {tradeStats.total} ไม้
               </p>
-              <p className="text-[10px] text-slate-400">คู่เด่น: XAUUSD</p>
             </div>
           </div>
 
@@ -638,6 +649,14 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
+          {filteredHistory.length === 0 && (
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              {activeHistory.length === 0
+                ? 'ยังไม่มีประวัติการเทรด จะแสดงเมื่อระบบเชื่อมต่อ MT4/MT5 แล้ว'
+                : 'ไม่พบออเดอร์ที่ค้นหา'}
+            </p>
+          )}
+
           {/* Responsive Trade History: Card List on Mobile, Clean Table on Tablet/Desktop */}
           <div className="space-y-2 md:hidden">
             {filteredHistory.map((item) => (
@@ -671,14 +690,14 @@ export const ProfileView: React.FC = () => {
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>{item.planName}</span>
+                  <span>{item.planName ?? OPENED_BY_HAND}</span>
                   <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     ปิดด้วย {item.closeReason}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
-                  <span>{item.closeTime}</span>
-                  <span>{item.duration}</span>
+                  <span>{formatMoment(item.closedAt)}</span>
+                  <span>{formatDuration(item.openedAt, item.closedAt)}</span>
                 </div>
               </div>
             ))}
@@ -704,7 +723,7 @@ export const ProfileView: React.FC = () => {
                   >
                     <td className="py-2.5">
                       <p className="font-bold text-slate-900 dark:text-white">{item.symbol}</p>
-                      <p className="font-mono-num text-[10px] text-slate-400">{item.ticket}</p>
+                      <p className="font-mono-num text-[10px] text-slate-400">#{item.ticket}</p>
                     </td>
                     <td className="py-2.5">
                       <span
@@ -720,14 +739,19 @@ export const ProfileView: React.FC = () => {
                         {item.lot.toFixed(2)}
                       </span>
                     </td>
-                    <td className="py-2.5 text-slate-700 dark:text-slate-300">{item.planName}</td>
+                    <td className="py-2.5 text-slate-700 dark:text-slate-300">
+                      {item.planName ?? OPENED_BY_HAND}
+                    </td>
                     <td className="py-2.5">
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {item.closeReason}
                       </span>
                     </td>
                     <td className="py-2.5 text-slate-500 dark:text-slate-400">
-                      {item.closeTime} <span className="text-slate-400">({item.duration})</span>
+                      {formatMoment(item.closedAt)}{' '}
+                      <span className="text-slate-400">
+                        ({formatDuration(item.openedAt, item.closedAt)})
+                      </span>
                     </td>
                     <td
                       className={`font-mono-num py-2.5 text-right font-bold ${
@@ -772,6 +796,8 @@ export const ProfileView: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  required
+                  maxLength={120}
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
@@ -783,6 +809,8 @@ export const ProfileView: React.FC = () => {
                 </label>
                 <input
                   type="email"
+                  required
+                  maxLength={254}
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
@@ -794,11 +822,27 @@ export const ProfileView: React.FC = () => {
                 </label>
                 <input
                   type="tel"
+                  maxLength={40}
                   value={formPhone}
                   onChange={(e) => setFormPhone(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                 />
               </div>
+              {isNewEmail && (
+                <div>
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    รหัสผ่านปัจจุบัน (เพราะเปลี่ยนอีเมลที่ใช้เข้าสู่ระบบ)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={formPassword}
+                    onChange={(e) => setFormPassword(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
             </div>
             <div className="mt-5 flex gap-2.5">
               <button
@@ -810,7 +854,8 @@ export const ProfileView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400"
+                disabled={isBusy}
+                className="flex-1 rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-60"
               >
                 บันทึกข้อมูล
               </button>
@@ -828,7 +873,7 @@ export const ProfileView: React.FC = () => {
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                เชื่อมต่อโบรกเกอร์ใหม่
+                เพิ่มโบรกเกอร์ให้บัญชี #{activeAccount.accountNumber}
               </h3>
               <button
                 type="button"
@@ -846,6 +891,7 @@ export const ProfileView: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={80}
                   placeholder="เช่น Vantage, HFM, Eightcap"
                   value={newBrokerName}
                   onChange={(e) => setNewBrokerName(e.target.value)}
@@ -859,9 +905,7 @@ export const ProfileView: React.FC = () => {
                   </label>
                   <select
                     value={newBrokerPlatform}
-                    onChange={(e) =>
-                      setNewBrokerPlatform(e.target.value as 'MT5' | 'MT4' | 'cTrader')
-                    }
+                    onChange={(e) => setNewBrokerPlatform(e.target.value as Broker['platform'])}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
                     <option value="MT5">MetaTrader 5</option>
@@ -875,12 +919,12 @@ export const ProfileView: React.FC = () => {
                   </label>
                   <select
                     value={newBrokerLeverage}
-                    onChange={(e) => setNewBrokerLeverage(e.target.value)}
+                    onChange={(e) => setNewBrokerLeverage(Number(e.target.value))}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
-                    <option value="1:200">1:200</option>
-                    <option value="1:500">1:500</option>
-                    <option value="1:1000">1:1000</option>
+                    <option value={200}>1:200</option>
+                    <option value={500}>1:500</option>
+                    <option value={1000}>1:1000</option>
                   </select>
                 </div>
               </div>
@@ -891,6 +935,7 @@ export const ProfileView: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   placeholder="เช่น VantageInternational-Live 3"
                   value={newBrokerServer}
                   onChange={(e) => setNewBrokerServer(e.target.value)}
@@ -908,9 +953,10 @@ export const ProfileView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400"
+                disabled={isBusy}
+                className="flex-1 rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-60"
               >
-                เชื่อมต่อทันที
+                เพิ่มและใช้โบรกเกอร์นี้
               </button>
             </div>
           </form>

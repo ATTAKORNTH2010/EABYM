@@ -1,4 +1,5 @@
 const path = require('path');
+const { DefinePlugin } = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
@@ -44,6 +45,10 @@ module.exports = (_env, argv) => {
       ],
     },
     plugins: [
+      // The screens that still run on sample data, and the demo accounts, stay out of Production
+      new DefinePlugin({
+        SAMPLE_SCREENS: JSON.stringify(!isProd || process.env.VERCEL_ENV === 'preview'),
+      }),
       new HtmlWebpackPlugin({
         template: './index.html',
         inject: 'body',
@@ -67,6 +72,19 @@ module.exports = (_env, argv) => {
       allowedHosts: 'all',
       client: {
         overlay: true,
+      },
+      // Vercel runs /api from the api folder. Here it runs inside this server, loaded once.
+      setupMiddlewares: (middlewares) => {
+        let api;
+        middlewares.unshift({
+          name: 'api',
+          path: '/api',
+          middleware: (req, res, next) => {
+            api ??= require('tsx/esm/api').tsImport('./server/dev.ts', __filename);
+            api.then(({ answer }) => answer(req, res)).catch(next);
+          },
+        });
+        return middlewares;
       },
     },
     optimization: {
