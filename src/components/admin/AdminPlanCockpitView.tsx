@@ -10,6 +10,7 @@ import {
   Flame,
   Gauge,
   Layers,
+  Pencil,
   Plus,
   Radar,
   Save,
@@ -268,14 +269,37 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
     setDraft(planToDraft(plan));
   };
 
-  const handleNewPlan = () => {
-    setDraft(createEmptyDraft(adminName));
-    pushToast({
-      type: 'info',
-      title: 'เปิดแผงควบคุมเต็มรูปแบบสำหรับสร้าง Plan ใหม่',
-      description: 'กางปุ่ม สกอร์บาร์ และ Dropdown จากคลังความรู้ครบทุกหมวดแล้ว',
+  const scrollToBay = (bayId: string) => {
+    document.getElementById(bayId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  /**
+   * The settings start below the plan list, out of sight on a phone. Takes the Admin to them, with
+   * the plan name ready to type where there is a mouse (a phone would open its keyboard).
+   */
+  const showSettings = () => {
+    window.requestAnimationFrame(() => {
+      scrollToBay('cockpit-bay-01');
+      if (!window.matchMedia('(pointer: fine)').matches) return;
+      const name = document.getElementById('cockpit-plan-name');
+      if (name instanceof HTMLInputElement) {
+        name.focus({ preventScroll: true });
+        name.select();
+      }
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNewPlan = () => {
+    // A new plan already open keeps what the Admin has set so far
+    if (!isNewMode) {
+      setDraft(createEmptyDraft(adminName));
+      pushToast({
+        type: 'info',
+        title: 'เริ่มสร้าง Plan ใหม่',
+        description: 'ตั้งชื่อและค่าในหมวด BAY 01–05 แล้วกด สร้างและบันทึก Plan ใหม่',
+      });
+    }
+    showSettings();
   };
 
   const handleCloneCurrent = () => {
@@ -288,8 +312,9 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
     pushToast({
       type: 'info',
       title: 'คัดลอกค่าเข้าสู่โหมดสร้าง Plan ใหม่แล้ว',
-      description: 'ปรับแต่งแผงควบคุมทุกหมวดด้านล่างแล้วกด บันทึก Plan',
+      description: 'ตั้งชื่อใหม่และปรับค่าในหมวด BAY 01–05 แล้วกด สร้างและบันทึก Plan ใหม่',
     });
+    showSettings();
   };
 
   const handleSavePlan = async () => {
@@ -384,10 +409,6 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
     }));
   };
 
-  const scrollToBay = (bayId: string) => {
-    document.getElementById(bayId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const mtfProfileMeta = MTF_PROFILES[draft.cockpit.priceAction.mtfProfile];
   const filteredLibrary = KNOWLEDGE_INDICATOR_LIBRARY.filter(
     (item) => libFilter === 'all' || item.source === libFilter
@@ -445,7 +466,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
           </div>
         </div>
 
-        {/* Main Header + Action Controls (NO Delete Button) */}
+        {/* Main Header + Action Controls (Delete only for a saved plan) */}
         <div className="relative mt-3.5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">
@@ -544,9 +565,15 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               สร้าง Plan ใหม่
             </div>
             <p className="mt-1 text-[10px] text-sky-300/80">
-              กางแผงควบคุมครบ 5 หมวด
+              ไปที่หมวดตั้งค่า BAY 01–05
             </p>
           </button>
+
+          {allMasterPlans.length === 0 && (
+            <div className="flex min-w-[220px] flex-1 items-center rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-2.5 text-[11px] leading-relaxed text-slate-400">
+              ยังไม่มี Plan ที่บันทึกไว้ Plan ที่บันทึกแล้วจะขึ้นตรงนี้ แตะเพื่อแก้ไขหรือลบ
+            </div>
+          )}
 
           {allMasterPlans.map((plan) => {
             const isSelected = draft.editingId === plan.id;
@@ -588,27 +615,39 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
       </section>
 
       {/* QUICK-JUMP AVIONICS BAY INDEX BAR (All bays below remain OPEN simultaneously!) */}
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-800 bg-[#0b1220] p-1.5">
-        {BAY_SHORTCUTS.map((bay) => {
-          const Icon = bay.icon;
-          return (
-            <button
-              key={bay.id}
-              type="button"
-              onClick={() => scrollToBay(bay.id)}
-              className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2 text-left text-slate-200 transition hover:border-sky-500/50 hover:bg-sky-500/10 sm:flex-1 sm:justify-center"
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-              <div>
-                <p className="font-mono-num text-[9px] font-bold tracking-wider text-sky-400">
-                  {bay.code}
-                </p>
-                <p className="whitespace-nowrap text-[11px] font-semibold">{bay.label}</p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      <nav
+        aria-label="หมวดตั้งค่าของ Plan"
+        className="rounded-2xl border border-slate-800 bg-[#0b1220] p-1.5"
+      >
+        <p className="px-1.5 pb-1.5 pt-0.5 text-[11px] text-slate-400">
+          หมวดตั้งค่าของ{' '}
+          <span className="font-semibold text-slate-200">
+            {isNewMode ? 'Plan ใหม่ (ยังไม่บันทึก)' : draft.name || 'Plan นี้'}
+          </span>{' '}
+          — แตะเพื่อเลื่อนลงไปยังหมวดนั้น
+        </p>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+          {BAY_SHORTCUTS.map((bay) => {
+            const Icon = bay.icon;
+            return (
+              <button
+                key={bay.id}
+                type="button"
+                onClick={() => scrollToBay(bay.id)}
+                className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2 text-left text-slate-200 transition hover:border-sky-500/50 hover:bg-sky-500/10 sm:flex-1 sm:justify-center"
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <div>
+                  <p className="font-mono-num text-[9px] font-bold tracking-wider text-sky-400">
+                    {bay.code}
+                  </p>
+                  <p className="whitespace-nowrap text-[11px] font-semibold">{bay.label}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* ===================================================================== */}
       {/* FULL UNFOLDED FLIGHT DECK — ALL 5 AVIONICS BAYS VISIBLE AT ONCE       */}
@@ -617,7 +656,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
       {/* BAY 01: OVERHEAD PLAN IDENTITY & INSTRUMENT MATRIX (FULL WIDTH) */}
       <section
         id="cockpit-bay-01"
-        className="cockpit-bezel space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
+        className="cockpit-bezel cockpit-bay space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
@@ -633,10 +672,46 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
           </span>
         </div>
 
+        {/* What the Admin is doing now, and where Save and Delete are */}
+        {isNewMode ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3 text-xs leading-relaxed text-sky-100/85">
+            <Plus className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+            <div className="space-y-1">
+              <p className="font-bold text-white">กำลังสร้าง Plan ใหม่ — ยังไม่ได้บันทึก</p>
+              <p>
+                ตั้งชื่อและตั้งค่าทั้ง 5 หมวดในหน้านี้ (BAY 01–05) แล้วกด{' '}
+                <strong className="text-white">สร้างและบันทึก Plan ใหม่</strong>
+              </p>
+              <p>
+                ปุ่ม <strong className="text-rose-300">ลบ Plan</strong>{' '}
+                จะแสดงเมื่อเปิด Plan ที่บันทึกแล้วจากคลัง Master Plans ด้านบน
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100/85">
+            <Pencil className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <div className="space-y-1">
+              <p className="font-bold text-white">กำลังแก้ไข Plan ที่บันทึกแล้ว</p>
+              <p>
+                แก้ค่าในหมวด BAY 01–05 แล้วกด{' '}
+                <strong className="text-white">บันทึกการแก้ไข Plan</strong> หรือกด{' '}
+                <strong className="text-rose-300">ลบ Plan</strong> เพื่อลบแผนนี้
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="md:col-span-4">
-            <label className="text-[11px] font-semibold text-slate-300">ชื่อ Master Plan *</label>
+            <label
+              htmlFor="cockpit-plan-name"
+              className="text-[11px] font-semibold text-slate-300"
+            >
+              ชื่อ Master Plan *
+            </label>
             <input
+              id="cockpit-plan-name"
               type="text"
               value={draft.name}
               onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
@@ -814,7 +889,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
         {/* BAY 02: CANDLESTICK PATTERN RADAR (Basic-Trade Part A) */}
         <section
           id="cockpit-bay-02"
-          className="cockpit-bezel space-y-3.5 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5 xl:col-span-6"
+          className="cockpit-bezel cockpit-bay space-y-3.5 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5 xl:col-span-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
@@ -1141,7 +1216,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
         {/* BAY 03: PRICE ACTION & MULTI-TIMEFRAME AUTOPILOT (Basic-Trade Part B) */}
         <section
           id="cockpit-bay-03"
-          className="cockpit-bezel space-y-3.5 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5 xl:col-span-6"
+          className="cockpit-bezel cockpit-bay space-y-3.5 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5 xl:col-span-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
@@ -1464,7 +1539,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
       {/* LOWER PEDESTAL: BAY 04 (INDICATOR RACK) + BAY 05 (DAY-TRADER RISK GATE) */}
       <section
         id="cockpit-bay-04"
-        className="cockpit-bezel space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
+        className="cockpit-bezel cockpit-bay space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
@@ -1651,7 +1726,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
       {/* BAY 05: DAY-TRADER RISK GATE & EXIT GUARD */}
       <section
         id="cockpit-bay-05"
-        className="cockpit-bezel space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
+        className="cockpit-bezel cockpit-bay space-y-4 rounded-2xl border border-slate-800 bg-[#0c1322] p-4 text-slate-100 shadow-lg sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>
@@ -1914,6 +1989,11 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
         <div className="flex items-center gap-2 text-xs">
           <Cpu className="h-4 w-4 text-sky-400" />
           <span className="font-semibold text-white">{draft.name || 'New Plan'}</span>
+          {isNewMode && (
+            <span className="shrink-0 rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+              ยังไม่บันทึก
+            </span>
+          )}
           <span className="font-mono-num hidden rounded bg-slate-800 px-2 py-0.5 text-[10px] text-sky-300 sm:inline">
             {configHash}
           </span>
