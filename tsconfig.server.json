@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["api", "db", "drizzle.config.ts"]
+  "include": ["api", "db", "server", "drizzle.config.ts"]
 }

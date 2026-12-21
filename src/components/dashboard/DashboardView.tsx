@@ -12,7 +12,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
+import { useSample } from '../../sample/SampleContext';
 import { BrokerSetupCard } from '../common/BrokerSetupCard';
 import {
   AccountModeBadge,
@@ -49,7 +49,7 @@ export const DashboardView: React.FC = () => {
     pauseBot,
     closePosition,
     pushToast,
-  } = useTrading();
+  } = useSample();
 
   const enabledIndicators = activeIndicators.filter((i) => i.enabled);
   const dailyDrawdownUsed = dailyPnlPercent < 0 ? Math.abs(dailyPnlPercent) : 0;

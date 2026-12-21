@@ -10,7 +10,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx db/migrate.ts",
     "db:seed": "tsx db/seed.ts",
-    "db:test": "tsx --test db/database.test.ts"
+    "db:test": "tsx --test db/database.test.ts",
+    "api:test": "tsx --test server/api.test.ts",
+    "admin:create": "tsx server/create-admin.ts"
   },
   "dependencies": {
     "@vercel/functions": "^4.0.5",
@@ -18,7 +20,8 @@
     "lucide-react": "^0.511.0",
     "pg": "^8.23.1",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/core": "^7.26.10",

@@ -12,7 +12,7 @@ import {
   Server,
   Trash2,
 } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
+import { useSample } from '../../sample/SampleContext';
 import { SUPPORTED_BROKER_OPTIONS } from '../../data/mockData';
 import type { SupportedBrokerName } from '../../types/trading';
 
@@ -23,7 +23,7 @@ export const BrokerSetupCard: React.FC = () => {
     isBrokerConfigured,
     saveBrokerCredentials,
     clearBrokerCredentials,
-  } = useTrading();
+  } = useSample();
 
   const [selectedBroker, setSelectedBroker] = useState<SupportedBrokerName | ''>(
     brokerCredentials.brokerName

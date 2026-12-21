@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, type ScryptOptions, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scrypt, type ScryptOptions, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const derive = promisify<string, Buffer, number, ScryptOptions, Buffer>(scrypt);
@@ -26,4 +26,16 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const [ln, r, p] = parts.slice(1, 4).map(Number);
   const [salt, expected] = parts.slice(4).map((text) => Buffer.from(text, 'base64'));
   return timingSafeEqual(await run(password, salt, { ln, r, p }, expected.length), expected);
+}
+
+/** Takes as long as a real check, so the time to answer does not tell which accounts exist */
+export async function verifyNobody(password: string): Promise<void> {
+  await run(password, Buffer.alloc(16), COST, 32);
+}
+
+/** Easy to read out and to type: no letters or digits that look alike. About 59 bits. */
+export function temporaryPassword(): string {
+  const characters = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const four = () => Array.from({ length: 4 }, () => characters[randomInt(characters.length)]);
+  return [four(), four(), four()].map((group) => group.join('')).join('-');
 }

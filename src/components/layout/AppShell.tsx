@@ -1,99 +1,129 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   ArrowLeft,
   Bell,
   ChevronDown,
   Cpu,
   Eye,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
-  Play,
   ShieldCheck,
   SlidersHorizontal,
-  Square,
   Sun,
   UserCheck,
   UserCircle2,
   UserPlus,
   Users,
-  Wifi,
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
+import type * as Sample from '../../sample';
+import type { SessionUser } from '../../types/api';
 import type { NavTab } from '../../types/trading';
-import { AccountModeBadge, BotStatusBadge, formatUptime } from '../common/StatusBadge';
+import { ChangePasswordModal } from '../auth/ChangePassword';
+import { AccountModeBadge } from '../common/StatusBadge';
 
-const BASE_NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: React.ElementType }[] = [
-  { id: 'dashboard', label: 'ภาพรวมพอร์ต', shortLabel: 'ภาพรวม', icon: LayoutDashboard },
-  { id: 'technical', label: 'Technical & Plan', shortLabel: 'Technical', icon: SlidersHorizontal },
-  { id: 'notifications', label: 'การแจ้งเตือน', shortLabel: 'แจ้งเตือน', icon: Bell },
-  { id: 'profile', label: 'โปรไฟล์ & บัญชี', shortLabel: 'โปรไฟล์', icon: UserCircle2 },
-];
+interface NavItem {
+  id: NavTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ElementType;
+}
 
-const ADMIN_NAV_ITEMS: { id: NavTab; label: string; shortLabel: string; icon: React.ElementType }[] = [
-  { id: 'cockpit', label: 'Setup Plan Cockpit', shortLabel: 'Cockpit', icon: Gauge },
-  { id: 'admin', label: 'Admin Register', shortLabel: 'Register', icon: UserPlus },
-];
+const DASHBOARD: NavItem = {
+  id: 'dashboard',
+  label: 'ภาพรวมพอร์ต',
+  shortLabel: 'ภาพรวม',
+  icon: LayoutDashboard,
+};
+const TECHNICAL: NavItem = {
+  id: 'technical',
+  label: 'Technical & Plan',
+  shortLabel: 'Technical',
+  icon: SlidersHorizontal,
+};
+const NOTIFICATIONS: NavItem = {
+  id: 'notifications',
+  label: 'การแจ้งเตือน',
+  shortLabel: 'แจ้งเตือน',
+  icon: Bell,
+};
+const PROFILE: NavItem = {
+  id: 'profile',
+  label: 'โปรไฟล์ & บัญชี',
+  shortLabel: 'โปรไฟล์',
+  icon: UserCircle2,
+};
+const COCKPIT: NavItem = {
+  id: 'cockpit',
+  label: 'Setup Plan Cockpit',
+  shortLabel: 'Cockpit',
+  icon: Gauge,
+};
+const REGISTER: NavItem = {
+  id: 'admin',
+  label: 'Admin Register',
+  shortLabel: 'Register',
+  icon: UserPlus,
+};
 
-export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AppShell: React.FC<{
+  user: SessionUser;
+  /** The screens that still run on sample data. Nothing in Production. */
+  sample: typeof Sample | null;
+  children: React.ReactNode;
+}> = ({ user, sample, children }) => {
   const {
-    authSession,
-    isAdminAccount,
-    isAdminPreviewingCustomer,
+    session,
     logout,
+    role,
+    isAdminPreviewingCustomer,
     exitCustomerPreview,
     activeTab,
     setActiveTab,
-    role,
     theme,
     toggleTheme,
-    customers,
-    activeCustomer,
+    customer,
     setActiveCustomerId,
-    accounts,
     activeAccount,
     setActiveAccountId,
-    activeBroker,
-    brokerCredentials,
-    isBrokerConfigured,
-    botStatus,
-    uptimeSeconds,
-    selectedPlan,
-    plans,
-    unreadCount,
-    setStopModalOpen,
-    setStartModalOpen,
+    isBusy,
   } = useTrading();
 
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
-  const sidebarNavItems =
-    role === 'admin' ? [...BASE_NAV_ITEMS, ...ADMIN_NAV_ITEMS] : BASE_NAV_ITEMS;
-  const mobileNavItems =
-    role === 'admin'
-      ? [
-          BASE_NAV_ITEMS[0],
-          BASE_NAV_ITEMS[1],
-          ADMIN_NAV_ITEMS[0],
-          ADMIN_NAV_ITEMS[1],
-          BASE_NAV_ITEMS[3],
-        ]
-      : BASE_NAV_ITEMS;
+  // Every screen starts at its top, not where the last one was scrolled to
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
-  const handleBotToggleClick = () => {
-    if (botStatus === 'running') {
-      setStopModalOpen(true);
-    } else if (selectedPlan) {
-      setStartModalOpen(true);
-    } else {
-      setActiveTab('technical');
-    }
-  };
+  const customers = session?.admin?.customers ?? [];
+  const activeBroker = customer?.brokers.find((b) => b.id === activeAccount?.brokerId);
+
+  const isAdmin = role === 'admin';
+  const sidebarNavItems = [
+    ...(sample ? [DASHBOARD, TECHNICAL, NOTIFICATIONS] : []),
+    PROFILE,
+    ...(isAdmin ? [COCKPIT, REGISTER] : []),
+  ];
+  // Five at most: an Admin reaches the notifications with the bell
+  const mobileNavItems = isAdmin
+    ? [...(sample ? [DASHBOARD, TECHNICAL] : []), COCKPIT, REGISTER, PROFILE]
+    : sidebarNavItems;
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {isBusy && (
+        <div
+          role="status"
+          aria-label="กำลังบันทึก"
+          className="fixed inset-x-0 top-0 z-50 h-1 animate-pulse bg-sky-500"
+        />
+      )}
+
       {/* Tablet & Desktop Left Navigation Rail / Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden border-r border-slate-200/80 bg-white/90 backdrop-blur-xl md:flex md:w-20 md:flex-col xl:w-64 dark:border-slate-800/80 dark:bg-[#0d1320]/95">
         {/* Brand */}
@@ -102,23 +132,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-cyan-500 to-emerald-500 text-white shadow-lg shadow-sky-500/20">
               <Cpu className="h-5 w-5" />
             </div>
-            <div className="hidden xl:block">
+            <div className="hidden min-w-0 xl:block">
               <div className="flex items-center gap-1.5">
                 <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
                   EABYM
                 </span>
                 <span
                   className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                    role === 'admin'
+                    isAdmin
                       ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                       : 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
                   }`}
                 >
-                  {role === 'admin' ? 'ADMIN' : 'CLIENT'}
+                  {isAdmin ? 'ADMIN' : 'CLIENT'}
                 </span>
               </div>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                {authSession?.email ?? 'Smart EA Master Trade'}
+                {user.email}
               </p>
             </div>
           </div>
@@ -148,10 +178,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               >
                 <Icon className="h-5 w-5 shrink-0" />
                 <span className="hidden xl:inline">{item.label}</span>
-                {item.id === 'notifications' && unreadCount > 0 && (
-                  <span className="absolute top-2 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white xl:static xl:ml-auto">
-                    {unreadCount}
-                  </span>
+                {sample && item.id === 'notifications' && (
+                  <sample.UnreadCount className="absolute top-2 right-2 text-[10px] xl:static xl:ml-auto" />
                 )}
                 {isAdminItem && (
                   <span className="hidden rounded bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-bold text-indigo-500 xl:ml-auto xl:inline">
@@ -165,61 +193,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         {/* Bottom Sidebar Live Bot Control + Logout */}
         <div className="space-y-2 border-t border-slate-200/80 p-2.5 xl:p-4 dark:border-slate-800/80">
-          <div className="hidden rounded-xl border border-slate-200 bg-slate-50 p-3 xl:block dark:border-slate-800 dark:bg-slate-900/70">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                EA Engine
-              </span>
-              <BotStatusBadge status={botStatus} compact />
-            </div>
-            <p className="mt-1.5 truncate text-xs font-semibold text-slate-900 dark:text-white">
-              {selectedPlan ? selectedPlan.name : 'ยังไม่มีสิทธิ์ Plan'}
-            </p>
-            <p className="font-mono-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              {selectedPlan ? `Uptime ${formatUptime(uptimeSeconds)}` : 'รอ Admin กำหนดสิทธิ์'}
-            </p>
-            <button
-              type="button"
-              onClick={handleBotToggleClick}
-              disabled={!selectedPlan && botStatus !== 'running'}
-              className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
-                botStatus === 'running'
-                  ? 'bg-rose-500/[0.12] text-rose-600 hover:bg-rose-500/20 dark:text-rose-300'
-                  : 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20 hover:bg-emerald-400'
-              }`}
-            >
-              {botStatus === 'running' ? (
-                <>
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  Stop / Pause EA
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  Start EA
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Compact Tablet Rail Start/Stop Button */}
-          <button
-            type="button"
-            onClick={handleBotToggleClick}
-            disabled={!selectedPlan && botStatus !== 'running'}
-            title={botStatus === 'running' ? 'หยุดบอท EA' : 'เริ่มบอท EA'}
-            className={`flex h-11 w-full items-center justify-center rounded-xl transition disabled:opacity-40 xl:hidden ${
-              botStatus === 'running'
-                ? 'bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
-                : 'bg-emerald-500 text-white hover:bg-emerald-400'
-            }`}
-          >
-            {botStatus === 'running' ? (
-              <Square className="h-4 w-4 fill-current" />
-            ) : (
-              <Play className="h-4 w-4 fill-current" />
-            )}
-          </button>
+          {sample && <sample.EnginePanel />}
 
           {/* Logout Button in Sidebar */}
           <button
@@ -237,14 +211,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Main Content Wrapper */}
       <div className="flex min-h-dvh flex-col md:pl-20 xl:pl-64">
         {/* Admin Customer-Preview Banner (only shown if Admin clicked Preview Customer) */}
-        {isAdminAccount && isAdminPreviewingCustomer && (
+        {isAdminPreviewingCustomer && (
           <div className="border-b border-indigo-500/30 bg-indigo-600 px-3 py-2 text-white sm:px-5">
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <Eye className="h-4 w-4 shrink-0" />
                 <span>
-                  โหมด Admin Preview: กำลังดูมุมมองของ{' '}
-                  <strong>{activeCustomer.fullName}</strong> (สิทธิ์ {plans.length} Plan)
+                  โหมด Admin Preview (ดูอย่างเดียว): กำลังดูมุมมองของ{' '}
+                  <strong>{customer?.profile.fullName ?? '...'}</strong>
                 </span>
               </div>
               <button
@@ -273,20 +247,28 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((o) => !o)}
+                  disabled={!customer && customers.length === 0}
                   className="flex max-w-[180px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-left transition hover:border-sky-500/40 sm:max-w-none sm:gap-2 sm:px-3 dark:border-slate-800 dark:bg-slate-900/80"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <AccountModeBadge mode={activeAccount.mode} />
-                      <span className="truncate text-xs font-semibold text-slate-900 sm:text-sm dark:text-white">
-                        {activeCustomer.displayName}
+                    {customer && activeAccount ? (
+                      <>
+                        <div className="flex items-center gap-1.5">
+                          <AccountModeBadge mode={activeAccount.mode} />
+                          <span className="truncate text-xs font-semibold text-slate-900 sm:text-sm dark:text-white">
+                            {customer.profile.displayName}
+                          </span>
+                        </div>
+                        <p className="font-mono-num hidden truncate text-[11px] text-slate-500 sm:block dark:text-slate-400">
+                          #{activeAccount.accountNumber} • {activeBroker?.name} •{' '}
+                          {customer.plans.length} Plan
+                        </p>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {customers.length === 0 ? 'ยังไม่มีลูกค้า' : 'กำลังโหลด...'}
                       </span>
-                    </div>
-                    <p className="font-mono-num hidden truncate text-[11px] text-slate-500 sm:block dark:text-slate-400">
-                      #{activeAccount.accountNumber} •{' '}
-                      {isBrokerConfigured ? brokerCredentials.brokerName : 'ยังไม่กรอกโบรกเกอร์'} •{' '}
-                      {plans.length} Plan
-                    </p>
+                    )}
                   </div>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 </button>
@@ -298,47 +280,51 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       onClick={() => setAccountMenuOpen(false)}
                     />
                     <div className="absolute left-0 z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#121a2b]">
-                      <p className="px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                        บัญชีเทรดของ {activeCustomer.fullName}
-                      </p>
-                      <div className="space-y-1">
-                        {accounts.map((acc) => {
-                          const selected = acc.id === activeAccount.id;
-                          return (
-                            <button
-                              key={acc.id}
-                              type="button"
-                              onClick={() => {
-                                setActiveAccountId(acc.id);
-                                setAccountMenuOpen(false);
-                              }}
-                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
-                                selected
-                                  ? 'bg-sky-500/[0.12] text-sky-600 dark:text-sky-300'
-                                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-                              }`}
-                            >
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <AccountModeBadge mode={acc.mode} />
+                      {customer && (
+                        <>
+                          <p className="px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                            บัญชีเทรดของ {customer.profile.fullName}
+                          </p>
+                          <div className="space-y-1">
+                            {customer.accounts.map((acc) => {
+                              const selected = acc.id === activeAccount?.id;
+                              return (
+                                <button
+                                  key={acc.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveAccountId(acc.id);
+                                    setAccountMenuOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
+                                    selected
+                                      ? 'bg-sky-500/[0.12] text-sky-600 dark:text-sky-300'
+                                      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-1.5">
+                                      <AccountModeBadge mode={acc.mode} />
+                                      <span className="font-mono-num text-xs font-semibold">
+                                        #{acc.accountNumber}
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                      {acc.label}
+                                    </p>
+                                  </div>
                                   <span className="font-mono-num text-xs font-semibold">
-                                    #{acc.accountNumber}
+                                    ${acc.balance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
                                   </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                  {acc.label}
-                                </p>
-                              </div>
-                              <span className="font-mono-num text-xs font-semibold">
-                                ${acc.balance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
 
                       {/* Only Admin can inspect other customers */}
-                      {isAdminAccount && role === 'admin' && (
+                      {isAdmin && (
                         <div className="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
                           <p className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                             <Users className="h-3 w-3" />
@@ -346,7 +332,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                           </p>
                           <div className="max-h-44 space-y-1 overflow-y-auto">
                             {customers.map((cust) => {
-                              const selected = cust.id === activeCustomer.id;
+                              const selected = cust.id === customer?.profile.id;
                               return (
                                 <button
                                   key={cust.id}
@@ -363,7 +349,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                                 >
                                   <span className="truncate">{cust.fullName}</span>
                                   <span className="font-mono-num shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                    {cust.allowedPlanIds.length} Plan
+                                    {cust.planIds.length} Plan
                                   </span>
                                 </button>
                               );
@@ -376,54 +362,37 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 )}
               </div>
 
-              {/* VPS Latency Pill (Desktop) */}
-              <div className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600 lg:inline-flex dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
-                <Wifi className="h-3.5 w-3.5 text-emerald-500" />
-                <span>{activeBroker.vpsRegion}</span>
-                <span className="font-mono-num font-semibold text-emerald-600 dark:text-emerald-400">
-                  {activeBroker.latencyMs}ms
-                </span>
-              </div>
+              {sample && <sample.VpsPill />}
             </div>
 
-            {/* Right: Auto-Detected Role Badge + Bot Status + Notifications + Theme + Logout */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Right: Role Badge + Bot Status + Notifications + Password + Theme + Logout */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <span
+                title={isAdmin ? 'Admin' : 'ลูกค้า'}
                 className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
-                  role === 'admin'
+                  isAdmin
                     ? 'border-indigo-500/35 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                     : 'border-sky-500/35 bg-sky-500/[0.12] text-sky-600 dark:text-sky-300'
                 }`}
               >
-                {role === 'admin' ? (
-                  <>
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Admin</span>
-                  </>
+                {isAdmin ? (
+                  <ShieldCheck className="h-3.5 w-3.5" />
                 ) : (
-                  <>
-                    <UserCheck className="h-3.5 w-3.5" />
-                    <span>ลูกค้า</span>
-                  </>
+                  <UserCheck className="h-3.5 w-3.5" />
                 )}
+                <span className="hidden sm:inline">{isAdmin ? 'Admin' : 'ลูกค้า'}</span>
               </span>
 
-              <div className="hidden md:block">
-                <BotStatusBadge status={botStatus} compact />
-              </div>
+              {sample && <sample.HeaderStatus />}
 
               <button
                 type="button"
-                onClick={() => setActiveTab('notifications')}
-                aria-label="การแจ้งเตือน"
-                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-white"
+                onClick={() => setPasswordOpen(true)}
+                aria-label="เปลี่ยนรหัสผ่าน"
+                title="เปลี่ยนรหัสผ่าน"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:text-white"
               >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
-                    {unreadCount}
-                  </span>
-                )}
+                <KeyRound className="h-4 w-4" />
               </button>
 
               <button
@@ -456,57 +425,49 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </div>
 
       {/* Mobile Bottom Tab Bar (< 768px) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-xl md:hidden dark:border-slate-800/90 dark:bg-[#0d1320]/95">
-        <div
-          className={`mx-auto grid max-w-md px-1 pt-1.5 ${
-            role === 'admin' ? 'grid-cols-5' : 'grid-cols-4'
-          }`}
-        >
-          {mobileNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            const isAdminItem = item.id === 'admin' || item.id === 'cockpit';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition ${
-                  isActive
-                    ? isAdminItem
-                      ? 'text-indigo-600 dark:text-indigo-400'
-                      : 'text-sky-600 dark:text-sky-400'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                <div
-                  className={`relative flex h-7 w-11 items-center justify-center rounded-full transition ${
+      {mobileNavItems.length > 1 && (
+        <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-xl md:hidden dark:border-slate-800/90 dark:bg-[#0d1320]/95">
+          <div className="mx-auto flex max-w-md px-1 pt-1.5">
+            {mobileNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              const isAdminItem = item.id === 'admin' || item.id === 'cockpit';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition ${
                     isActive
                       ? isAdminItem
-                        ? 'bg-indigo-500/15'
-                        : 'bg-sky-500/[0.14]'
-                      : ''
+                        ? 'text-indigo-600 dark:text-indigo-400'
+                        : 'text-sky-600 dark:text-sky-400'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
-                  <Icon className="h-[18px] w-[18px]" />
-                  {item.id === 'notifications' && unreadCount > 0 && (
-                    <span className="absolute -top-0.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                      {unreadCount}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[10px] font-medium">{item.shortLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {botStatus === 'running' && (
-        <div className="pointer-events-none fixed right-3 bottom-20 z-20 hidden">
-          <Activity className="h-4 w-4 text-emerald-400" />
-        </div>
+                  <div
+                    className={`relative flex h-7 w-11 items-center justify-center rounded-full transition ${
+                      isActive
+                        ? isAdminItem
+                          ? 'bg-indigo-500/15'
+                          : 'bg-sky-500/[0.14]'
+                        : ''
+                    }`}
+                  >
+                    <Icon className="h-[18px] w-[18px]" />
+                    {sample && item.id === 'notifications' && (
+                      <sample.UnreadCount className="absolute -top-0.5 right-1.5 text-[9px]" />
+                    )}
+                  </div>
+                  <span className="text-[10px] font-medium">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       )}
+
+      {passwordOpen && <ChangePasswordModal user={user} onClose={() => setPasswordOpen(false)} />}
     </div>
   );
 };

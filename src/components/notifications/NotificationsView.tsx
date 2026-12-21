@@ -14,7 +14,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
+import { useSample } from '../../sample/SampleContext';
 import type { NotificationCategory } from '../../types/trading';
 import { formatMoney } from '../common/StatusBadge';
 
@@ -27,7 +27,7 @@ export const NotificationsView: React.FC = () => {
     sendTestNotification,
     notificationSettings,
     updateNotificationSettings,
-  } = useTrading();
+  } = useSample();
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | NotificationCategory>('all');
   const [mobilePanel, setMobilePanel] = useState<'feed' | 'settings'>('feed');

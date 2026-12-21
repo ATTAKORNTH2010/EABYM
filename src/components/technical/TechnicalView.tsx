@@ -20,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
+import { useSample } from '../../sample/SampleContext';
 import { FLAT_BY_OPTIONS } from '../../data/knowledgeLibrary';
 import type { FlatByRule } from '../../types/trading';
 import { BotStatusBadge, RiskBadge, formatUptime } from '../common/StatusBadge';
@@ -67,7 +67,7 @@ export const TechnicalView: React.FC = () => {
     activeAccount,
     brokerCredentials,
     isBrokerConfigured,
-  } = useTrading();
+  } = useSample();
 
   const [mobileSection, setMobileSection] = useState<'plan' | 'indicators' | 'risk'>('plan');
   const [saveModalOpen, setSaveModalOpen] = useState(false);

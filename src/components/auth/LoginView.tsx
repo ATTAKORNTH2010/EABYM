@@ -13,38 +13,21 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
-  UserCheck,
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
-import { ADMIN_ACCOUNT } from '../../data/mockData';
 
 export const LoginView: React.FC = () => {
-  const { login, customers, theme, toggleTheme } = useTrading();
+  const { login, isBusy, theme, toggleTheme } = useTrading();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const result = login(identifier, password);
-    if (!result.ok && result.error) {
-      setErrorMsg(result.error);
-    }
-  };
-
-  const handleQuickLogin = (email: string, pass: string, submitImmediately = false) => {
-    setIdentifier(email);
-    setPassword(pass);
-    setErrorMsg(null);
-    if (submitImmediately) {
-      const result = login(email, pass);
-      if (!result.ok && result.error) {
-        setErrorMsg(result.error);
-      }
-    }
+    setErrorMsg(await login(identifier, password));
   };
 
   return (
@@ -161,13 +144,14 @@ export const LoginView: React.FC = () => {
                     <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
+                      required
                       autoComplete="username"
                       value={identifier}
                       onChange={(e) => {
                         setIdentifier(e.target.value);
                         setErrorMsg(null);
                       }}
-                      placeholder="admin@eabym.io หรือ attakorn.th@eabym.io"
+                      placeholder="you@example.com หรือ EABYM-12345"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:bg-slate-950"
                     />
                   </div>
@@ -181,6 +165,7 @@ export const LoginView: React.FC = () => {
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type={showPassword ? 'text' : 'password'}
+                      required
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => {
@@ -203,9 +188,10 @@ export const LoginView: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99]"
+                  disabled={isBusy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99] disabled:opacity-60"
                 >
-                  <span>เข้าสู่ระบบ</span>
+                  <span>{isBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
@@ -214,103 +200,8 @@ export const LoginView: React.FC = () => {
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span>
                   ระบบปิดการสมัครสมาชิกด้วยตนเอง — เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถลงทะเบียนบัญชีลูกค้าและกำหนดสิทธิ์ Plan ได้
+                  หากลืมรหัสผ่าน กรุณาขอรหัสชั่วคราวจากผู้ดูแลระบบ
                 </span>
-              </div>
-            </div>
-
-            {/* Prototype Quick-Test Accounts Panel */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/90">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  บัญชีทดสอบสำหรับ Prototype (แตะเพื่อเข้าสู่ระบบ)
-                </p>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                  แยก Role อัตโนมัติ
-                </span>
-              </div>
-
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
-                {/* Admin Quick Account */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/[0.07] p-2.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        <ShieldCheck className="h-3 w-3" />
-                        ADMIN
-                      </span>
-                      <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {ADMIN_ACCOUNT.displayName}
-                      </span>
-                    </div>
-                    <p className="font-mono-num mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {ADMIN_ACCOUNT.email} / {ADMIN_ACCOUNT.password}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickLogin(ADMIN_ACCOUNT.email, ADMIN_ACCOUNT.password, false)}
-                      className="rounded-lg border border-indigo-500/30 px-2 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300"
-                    >
-                      กรอก
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickLogin(ADMIN_ACCOUNT.email, ADMIN_ACCOUNT.password, true)}
-                      className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
-                    >
-                      เข้าเลย
-                    </button>
-                  </div>
-                </div>
-
-                {/* Customer Quick Accounts (including newly registered ones!) */}
-                {customers.map((cust) => (
-                  <div
-                    key={cust.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/50"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">
-                          <UserCheck className="h-3 w-3" />
-                          ลูกค้า
-                        </span>
-                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                          {cust.fullName}
-                        </span>
-                        <span className="font-mono-num rounded bg-emerald-500/[0.12] px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                          {cust.allowedPlanIds.length} Plan
-                        </span>
-                        {cust.status === 'suspended' && (
-                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-500">
-                            Suspended
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-mono-num mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {cust.email} / {cust.password}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickLogin(cust.email, cust.password, false)}
-                        className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        กรอก
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickLogin(cust.email, cust.password, true)}
-                        className="rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-400"
-                      >
-                        เข้าเลย
-                      </button>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
           </div>

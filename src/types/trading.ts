@@ -33,32 +33,6 @@ export interface CustomerRecord extends UserProfile {
   notes?: string;
 }
 
-export interface AuthSession {
-  role: UserRole;
-  email: string;
-  displayName: string;
-  customerId?: string;
-  loginAt: string;
-}
-
-export interface RegisterCustomerInput {
-  fullName: string;
-  email: string;
-  password: string;
-  phone: string;
-  tier: UserProfile['tier'];
-  subscriptionExpiry: string;
-  lineHandle?: string;
-  telegramHandle?: string;
-  brokerId: string;
-  accountNumber: string;
-  accountLabel: string;
-  accountMode: AccountMode;
-  initialBalance: number;
-  allowedPlanIds: string[];
-  notes?: string;
-}
-
 export type SupportedBrokerName = 'Exness' | 'XM' | 'Murrand';
 
 export interface BrokerCredentials {
@@ -230,9 +204,10 @@ export interface MasterPlan {
   timeframe: string;
   style: string;
   monthlyReturnRange: string;
-  winRate: number;
-  maxDrawdown: number;
-  profitFactor: number;
+  /** Track record. Empty until there are real results to show. */
+  winRate: number | null;
+  maxDrawdown: number | null;
+  profitFactor: number | null;
   minCapitalUsd: number;
   activeSubscribers: number;
   description: string;

@@ -9,12 +9,12 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
+import { useSample } from '../../sample/SampleContext';
 import { AccountModeBadge, formatMoney } from './StatusBadge';
 
 export const StopBotModal: React.FC = () => {
   const { stopModalOpen, setStopModalOpen, activePositions, floatingPnl, pauseBot, stopBot } =
-    useTrading();
+    useSample();
 
   if (!stopModalOpen) return null;
 
@@ -120,7 +120,7 @@ export const StartBotModal: React.FC = () => {
     riskGuard,
     marginLevel,
     startBot,
-  } = useTrading();
+  } = useSample();
 
   if (!startModalOpen || !selectedPlan) return null;
 

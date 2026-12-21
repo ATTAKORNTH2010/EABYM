@@ -4,5 +4,6 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build && npm run db:migrate",
   "outputDirectory": "dist",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
 }

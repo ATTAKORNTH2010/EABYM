@@ -1,19 +1,20 @@
-# EABYM — Smart EA Config & Start/Stop Control Prototype
+# EABYM — Smart EA Config & Start/Stop Control
 
-Responsive mobile & tablet web application prototype focused on **EA configuration, Master Plan selection, Indicator tuning, Start/Stop control, Notifications, and Admin-only customer registration** (no charts or live market price feeds).
+Responsive mobile & tablet web application focused on **EA configuration, Master Plan selection, Indicator tuning, Start/Stop control, Notifications, and Admin-only customer registration** (no charts or live market price feeds).
 
-**Live prototype:** https://eabym.vercel.app
+**Production:** https://eabym.vercel.app
 
-> Prototype only: every account, plan, order and notification is mock data kept in browser memory (it resets on reload). Nothing is sent to a server or a broker.
+> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. Nothing is sent to a broker or to MT4/MT5 yet.
 
 ## Core Flows
 
 - **Login with Automatic Role Detection**
   - Detects `Admin` vs `Customer` automatically on sign-in
-  - `Admin` (`admin@eabym.io` / `admin123`): routes to Admin Register & Customer Plan Entitlement Console
+  - `Admin`: routes to Admin Register & Customer Plan Entitlement Console
   - `Customer`: routes to EA Control Dashboard with strict data isolation and only Admin-granted Plans
 - **Admin-Only Register & Plan Permissions**
-  - Register new customers with initial login credentials, broker/account binding, and per-customer Master Plan entitlements
+  - Register new customers with a one-time temporary password, broker/account binding, and per-customer Master Plan entitlements
+  - There is no self sign-up. The first Admin is created with `npm run admin:create`
   - Toggle customer Plan access and Active/Suspended status live
 - **Setup Plan Cockpit (Admin only)**
   - Create, edit, clone and delete Master Plans on one screen with five sections (bays): plan identity & symbols, candlestick patterns, price action & multi-timeframe, indicators, and the day-trader risk gate
@@ -35,15 +36,16 @@ Responsive mobile & tablet web application prototype focused on **EA configurati
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
-npm run build   # type-check, then bundle into dist/
+npm run dev        # http://localhost:5173, the site and its API
+npm run build      # type-check, then bundle into dist/ as for Production
+npm run api:test   # API tests on a temporary database
 ```
 
 ## Database
 
-The production version keeps its data in Neon Postgres. The tables, access rules and sample data are in place, but **the screens do not use them yet**.
+The production version keeps its data in Neon Postgres. Four screens use it through the API so far.
 
-[docs/database.md](docs/database.md) (in Thai) maps every screen to its tables and covers setup, the `db:*` scripts and changing the schema.
+[docs/database.md](docs/database.md) (in Thai) maps every screen to its tables and covers setup, the `db:*` scripts and changing the schema. [docs/api.md](docs/api.md) (in Thai) covers sign-in, the API addresses and the first Admin.
 
 ## Deployment (Vercel)
 
