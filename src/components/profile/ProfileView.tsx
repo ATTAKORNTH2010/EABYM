@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BadgeCheck,
   BarChart3,
   Building2,
   CreditCard,
@@ -204,17 +203,9 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
                 {profile.displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
-                    {profile.fullName}
-                  </h3>
-                  {profile.kycVerified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/[0.12] px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                      <BadgeCheck className="h-3 w-3" />
-                      KYC Verified
-                    </span>
-                  )}
-                </div>
+                <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
+                  {profile.fullName}
+                </h3>
                 <p className="font-mono-num mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   ID: {profile.memberCode} • แพ็กเกจ{' '}
                   <span className="font-semibold text-sky-600 dark:text-sky-400">

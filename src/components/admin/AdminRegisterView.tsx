@@ -53,7 +53,6 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
   const [phone, setPhone] = useState('');
   const [tierCode, setTierCode] = useState(tiers[0].code);
   const [subscriptionExpiresOn, setSubscriptionExpiresOn] = useState(inOneYear);
-  const [kycVerified, setKycVerified] = useState(false);
   const [lineHandle, setLineHandle] = useState('');
   const [telegramHandle, setTelegramHandle] = useState('');
   const [brokerId, setBrokerId] = useState(brokers[0].id);
@@ -95,7 +94,6 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
       phone,
       tierCode,
       subscriptionExpiresOn,
-      kycVerified,
       lineHandle,
       telegramHandle,
       brokerId,
@@ -113,7 +111,6 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
     setFullName('');
     setEmail('');
     setPhone('');
-    setKycVerified(false);
     setLineHandle('');
     setTelegramHandle('');
     setAccountNumber('');
@@ -377,16 +374,6 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                 ))}
               </div>
             </div>
-
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={kycVerified}
-                onChange={(e) => setKycVerified(e.target.checked)}
-                className="h-4 w-4 accent-indigo-500"
-              />
-              ตรวจเอกสารยืนยันตัวตน (KYC) แล้ว
-            </label>
 
             <div className="grid grid-cols-2 gap-3">
               <div>

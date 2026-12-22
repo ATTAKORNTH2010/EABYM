@@ -26,7 +26,6 @@ const profile = {
   email: users.email,
   phone: customers.phone,
   tier: packageTiers.name,
-  kycVerified: customers.kycVerified,
   joinedOn: customers.joinedOn,
   subscriptionExpiresOn: customers.subscriptionExpiresOn,
   timezone: customers.timezone,

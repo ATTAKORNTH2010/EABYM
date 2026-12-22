@@ -26,7 +26,6 @@ export const Registration = z.object({
   phone: optionalText(40),
   tierCode: text(60),
   subscriptionExpiresOn: z.iso.date(),
-  kycVerified: z.boolean(),
   lineHandle: optionalText(80),
   telegramHandle: optionalText(80),
   brokerId: z.uuid(),
@@ -88,7 +87,6 @@ export async function register(
       phone: input.phone,
       lineHandle: input.lineHandle,
       telegramHandle: input.telegramHandle,
-      kycVerified: input.kycVerified,
       registeredBy: adminId,
       notes: input.notes,
     });

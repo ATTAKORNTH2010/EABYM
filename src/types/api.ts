@@ -42,7 +42,6 @@ export interface CustomerProfile {
   phone: string | null;
   /** The package's name */
   tier: string;
-  kycVerified: boolean;
   joinedOn: string;
   subscriptionExpiresOn: string;
   timezone: string;
@@ -159,7 +158,6 @@ export interface NewCustomer {
   phone: string | null;
   tierCode: string;
   subscriptionExpiresOn: string;
-  kycVerified: boolean;
   lineHandle: string | null;
   telegramHandle: string | null;
   brokerId: string;
