@@ -108,7 +108,6 @@ export async function seed(client: Client): Promise<void> {
         phone: `000-000-000${i + 1}`,
         lineHandle: `@sample_line_${i + 1}`,
         telegramHandle: customer.telegramConnected ? `@sample_telegram_${i + 1}` : null,
-        kycVerified: customer.kycVerified,
         registeredBy: adminId,
         notes: customer.notes,
       }))
