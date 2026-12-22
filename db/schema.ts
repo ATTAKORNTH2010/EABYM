@@ -195,8 +195,6 @@ export const customers = pgTable(
     timezone: text().notNull().default('Asia/Bangkok'),
     lineHandle: text(),
     telegramHandle: text(),
-    /** No longer asked or shown: EABYM is not sold. Kept until a migration drops it. */
-    kycVerified: boolean().notNull().default(false),
     registeredBy: uuid().references(() => users.id),
     /** Written by the Admin, hidden from the customer */
     notes: text(),

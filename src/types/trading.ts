@@ -15,7 +15,6 @@ export interface UserProfile {
   email: string;
   phone: string;
   tier: 'Starter' | 'Pro Trader' | 'VIP Institutional';
-  kycVerified: boolean;
   joinedDate: string;
   subscriptionExpiry: string;
   lineConnected: boolean;
