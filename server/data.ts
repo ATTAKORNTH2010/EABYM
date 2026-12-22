@@ -84,7 +84,7 @@ export const firstGranted = [
 ];
 
 export async function adminData(db: Database): Promise<AdminData> {
-  const [people, accounts, grants, plans, shared, tiers, tierPlans] = await Promise.all([
+  const [people, accounts, grants, plans, tiers, tierPlans] = await Promise.all([
     db
       .select({ ...profile, status: customers.status, notes: customers.notes })
       .from(customers)
@@ -117,11 +117,6 @@ export async function adminData(db: Database): Promise<AdminData> {
       .where(and(isLive, isNull(masterPlans.archivedAt)))
       .orderBy(asc(masterPlans.createdAt), asc(masterPlans.id)),
     db
-      .select(broker)
-      .from(brokers)
-      .where(isNull(brokers.ownerCustomerId))
-      .orderBy(asc(brokers.name)),
-    db
       .select({ code: packageTiers.code, name: packageTiers.name })
       .from(packageTiers)
       .orderBy(asc(packageTiers.sortOrder)),
@@ -141,7 +136,6 @@ export async function adminData(db: Database): Promise<AdminData> {
       updatedAt: row.updatedAt.toISOString(),
       activeSubscribers: grants.filter((g) => g.planId === row.id).length,
     })),
-    brokers: shared,
     tiers: tiers.map((tier) => ({
       ...tier,
       planIds: tierPlans.filter((t) => t.packageTierCode === tier.code).map((t) => t.masterPlanId),

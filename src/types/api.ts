@@ -147,8 +147,6 @@ export interface PackageTier {
 export interface AdminData {
   customers: CustomerSummary[];
   plans: MasterPlan[];
-  /** The brokers offered to everybody */
-  brokers: Broker[];
   tiers: PackageTier[];
 }
 
@@ -160,11 +158,6 @@ export interface NewCustomer {
   subscriptionExpiresOn: string;
   lineHandle: string | null;
   telegramHandle: string | null;
-  brokerId: string;
-  accountNumber: string;
-  accountLabel: string | null;
-  accountMode: AccountMode;
-  initialBalance: number;
   planIds: string[];
   notes: string | null;
 }

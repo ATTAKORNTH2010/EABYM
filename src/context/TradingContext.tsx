@@ -301,7 +301,7 @@ export const TradingProvider: React.FC<{
       pushToast({
         type: 'success',
         title: `ลงทะเบียน ${input.fullName} สำเร็จ`,
-        description: `เปิดสิทธิ์ ${input.planIds.length} แผน • บัญชี #${input.accountNumber}`,
+        description: `เปิดสิทธิ์ ${input.planIds.length} แผน`,
       });
       return registered;
     });

@@ -13,7 +13,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - `Admin`: routes to Admin Register & Customer Plan Entitlement Console
   - `Customer`: routes to EA Control Dashboard with strict data isolation and only Admin-granted Plans
 - **Admin-Only Register & Plan Permissions**
-  - Register new customers with a one-time temporary password, broker/account binding, and per-customer Master Plan entitlements
+  - Register new customers with a one-time temporary password and per-customer Master Plan entitlements. Customers add their own broker and trading account on the Dashboard, which does not run on real data yet
   - There is no self sign-up. The first Admin is created with `npm run admin:create`
   - Toggle customer Plan access and Active/Suspended status live
 - **Setup Plan Cockpit (Admin only)**

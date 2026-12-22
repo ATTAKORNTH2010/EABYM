@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, isNull, sql } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { type Database, toDatabase } from '../db/connect.js';
 import * as t from '../db/schema.js';
@@ -25,6 +25,7 @@ import type {
 import type { MasterPlan } from '../src/types/trading.js';
 import { createApi, routes } from './app.js';
 import { createAdmin } from './create-admin.js';
+import { followGrants } from './ea-settings.js';
 
 const SITE = 'https://eabym.test';
 const ADMIN = { account: 'ADMIN-001', password: 'admin123' };
@@ -101,11 +102,6 @@ async function newCustomer(admin: Browser, changes: Partial<NewCustomer> = {}) {
     subscriptionExpiresOn: '2027-12-05',
     lineHandle: '@new_customer',
     telegramHandle: null,
-    brokerId: data!.brokers[0].id,
-    accountNumber: `7000${registrations}`,
-    accountLabel: null,
-    accountMode: 'real',
-    initialBalance: 2500,
     planIds: [planCalled(data!, 'Steady').id],
     notes: 'เห็นเฉพาะ Admin',
     ...changes,
@@ -118,6 +114,42 @@ async function registered(admin: Browser, changes?: Partial<NewCustomer>) {
   const answer = await admin.ask<NewPassword>('POST', '/api/admin/customers', input);
   const person = { account: input.email, password: answer.temporaryPassword };
   return { input, answer, person, ...(await signedIn(person)) };
+}
+
+let accountsAdded = 0;
+
+/**
+ * What adding a trading account has to do, for the tests that need one: registering no longer makes
+ * it, and no page adds one yet. The first shared broker, unless one is given.
+ */
+async function addAccount(
+  customerId: string,
+  adminId: string,
+  { brokerId, ...values }: Partial<typeof t.tradingAccounts.$inferInsert> = {}
+) {
+  accountsAdded += 1;
+  return db.transaction(async (tx) => {
+    const [broker] = await tx
+      .select()
+      .from(t.brokers)
+      .where(brokerId ? eq(t.brokers.id, brokerId) : isNull(t.brokers.ownerCustomerId))
+      .limit(1);
+    const [account] = await tx
+      .insert(t.tradingAccounts)
+      .values({
+        customerId,
+        brokerId: broker.id,
+        server: broker.server,
+        accountNumber: `7000${accountsAdded}`,
+        label: 'พอร์ตหลัก',
+        mode: 'real',
+        ...values,
+      })
+      .returning();
+    await tx.insert(t.brokerConnections).values({ tradingAccountId: account.id });
+    await followGrants(tx, [customerId], adminId);
+    return account;
+  });
 }
 
 const planCalled = (admin: AdminData, name: string) =>
@@ -316,7 +348,6 @@ test('registering creates everything a customer needs', async () => {
   assert.match(answer.temporaryPassword, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
 
   const listed = answer.admin.customers[0];
-  const accountId = listed.accounts[0].id;
   assert.match(listed.memberCode, /^EABYM-\d{5}$/);
   assert.deepEqual(
     { ...listed, planIds: new Set(listed.planIds) },
@@ -336,26 +367,18 @@ test('registering creates everything a customer needs', async () => {
       status: 'active',
       notes: 'เห็นเฉพาะ Admin',
       planIds: new Set(input.planIds),
-      accounts: [
-        {
-          id: accountId,
-          accountNumber: input.accountNumber,
-          label: 'พอร์ตหลัก',
-          mode: 'real',
-          balance: 2500,
-          brokerName: answer.admin.brokers[0].name,
-        },
-      ],
+      // The customer is to add their trading account with its broker
+      accounts: [],
     }
   );
 
-  const connection = eq(t.brokerConnections.tradingAccountId, accountId);
-  assert.equal(await db.$count(t.brokerConnections, connection), 1);
   assert.equal(await db.$count(t.notificationSettings, eq(t.notificationSettings.userId, id)), 1);
   const [row] = await db.select().from(t.customers).where(eq(t.customers.userId, id));
   assert.equal(row.registeredBy, adminId);
 
-  // Both plans were granted at once, so the EA starts on the older one
+  // The EA settings come with the account. Both plans were granted at once, so it starts on the older one.
+  assert.equal(await settingsOf(id), undefined);
+  await addAccount(id, adminId);
   const settings = await settingsOf(id);
   const inUse = plans.find((plan) => plan.id === settings.masterPlanId)!;
   assert.deepEqual(settings.indicators, inUse.indicators);
@@ -382,6 +405,7 @@ test('a new customer has to choose a password first', async () => {
   assert.equal(status, 200);
   assert.equal(data.user?.mustChangePassword, false);
   assert.equal(data.customer?.profile.id, id);
+  assert.deepEqual(data.customer?.accounts, []);
 
   // The temporary password and every other session stop working
   assert.notEqual(browser.cookie, oldCookie);
@@ -405,18 +429,12 @@ test('a later password change asks for the current one', async () => {
   await db.update(t.users).set({ passwordHash }).where(eq(t.users.id, id));
 });
 
-test('an email or an account number in use is refused, and nothing is left behind', async () => {
-  const { browser: admin, session } = await signedIn(ADMIN);
-  const { customers, brokers } = session.admin!;
-  const [account] = customers.find(({ memberCode }) => memberCode === FIRST.account)!.accounts;
-  const broker = brokers.find(({ name }) => name === account.brokerName)!;
-  const { accountNumber, mode: accountMode } = account;
+test('an email in use or a choice that is gone is refused, and nothing is left behind', async () => {
+  const { browser: admin } = await signedIn(ADMIN);
   const people = await db.$count(t.users);
 
   const tries: [Partial<NewCustomer>, RegExp][] = [
     [{ email: 'CUSTOMER1@example.com' }, /^อีเมลนี้มีบัญชีอยู่แล้ว$/],
-    [{ brokerId: broker.id, accountNumber, accountMode }, /^เลขบัญชีเทรดนี้ลงทะเบียน/],
-    [{ brokerId: randomUUID() }, /โหลดหน้าใหม่/],
     [{ tierCode: 'gone' }, /โหลดหน้าใหม่/],
     [{ planIds: [randomUUID()] }, /โหลดหน้าใหม่/],
   ];
@@ -563,10 +581,12 @@ test('a plan outside the limits of the Cockpit is refused', async () => {
 });
 
 test('saving a plan moves the accounts that follow it to the new values', async () => {
-  const { browser: admin, session } = await signedIn(ADMIN);
+  const { browser: admin, id: adminId, session } = await signedIn(ADMIN);
   const plan = planCalled(session.admin!, 'Steady');
   const follower = await registered(admin, { planIds: [plan.id] });
   const tuner = await registered(admin, { planIds: [plan.id] });
+  await addAccount(follower.id, adminId);
+  await addAccount(tuner.id, adminId);
   const revisions = await versionsOf(plan.id);
   await addPersonalPlan(tuner.id, plan, revisions[0].id);
 
@@ -588,8 +608,8 @@ test('granting and revoking plans keeps the EA on a plan the customer may use', 
   const { browser: admin, id: adminId, session } = await signedIn(ADMIN);
   const gold = planCalled(session.admin!, 'Gold');
   const steady = planCalled(session.admin!, 'Steady');
-  const { id, answer } = await registered(admin, { planIds: [] });
-  const accountId = answer.admin.customers[0].accounts[0].id;
+  const { id } = await registered(admin, { planIds: [] });
+  const { id: accountId } = await addAccount(id, adminId);
   const change = async (method: 'PUT' | 'DELETE', plan: MasterPlan) => {
     const path = `/api/admin/customers/${id}/plans/${plan.id}`;
     const { customers } = await admin.ask<AdminData>(method, path);
@@ -625,12 +645,13 @@ test('granting and revoking plans keeps the EA on a plan the customer may use', 
 });
 
 test('deleting a plan takes it away from everybody but keeps its history', async () => {
-  const { browser: admin } = await signedIn(ADMIN);
+  const { browser: admin, id: adminId } = await signedIn(ADMIN);
   const [sample] = MASTER_PLANS;
   const input = { ...asInput(sample), name: 'แผนที่จะลบ' };
   const { planId, admin: data } = await admin.ask<SavedPlan>('POST', '/api/admin/plans', input);
   const steady = planCalled(data, 'Steady');
   const { id } = await registered(admin, { planIds: [planId] });
+  await addAccount(id, adminId);
   await admin.ask('PUT', `/api/admin/customers/${id}/plans/${steady.id}`);
   await addPersonalPlan(id, sample, (await versionsOf(planId))[0].id);
   await db.insert(t.packageTierPlans).values({ packageTierCode: 'starter', masterPlanId: planId });
@@ -655,10 +676,11 @@ test('deleting a plan takes it away from everybody but keeps its history', async
 });
 
 test('changes made at the same moment do not get in each other’s way', async () => {
-  const { browser: admin, session } = await signedIn(ADMIN);
+  const { browser: admin, id: adminId, session } = await signedIn(ADMIN);
   const gold = planCalled(session.admin!, 'Gold');
   const steady = planCalled(session.admin!, 'Steady');
   const { id } = await registered(admin, { planIds: [gold.id] });
+  await addAccount(id, adminId);
   const [{ revision }] = await versionsOf(steady.id);
   await Promise.all([
     admin.ask('PUT', `/api/admin/customers/${id}/plans/${steady.id}`),
@@ -701,7 +723,8 @@ test('a customer gets their own data and nothing else', async () => {
   const sent = JSON.stringify(session);
   const { customers } = adminSession.admin!;
   for (const other of customers.filter((customer) => customer.id !== id)) {
-    for (const value of [other.id, other.memberCode, other.email, other.accounts[0].id]) {
+    const accountIds = other.accounts.map((account) => account.id);
+    for (const value of [other.id, other.memberCode, other.email, ...accountIds]) {
       assert.ok(!sent.includes(value), value);
     }
   }
@@ -815,9 +838,27 @@ test('moving an account to another broker drops the old connection', async () =>
   const unknown = { accountType: null, commissionPerLot: null, avgSpreadPips: null };
   assert.deepEqual(broker, { ...own, id: broker.id, shortCode: 'VA', ...unknown });
 
-  // The Admin sees where the account is now, but does not offer that broker to others
+  // The Admin sees where the account is now
   const { admin: data } = await admin.session();
   const listed = data!.customers.find((customer) => customer.id === id)!;
   assert.equal(listed.accounts.find((each) => each.id === account.id)?.brokerName, 'Vantage');
-  assert.ok(!data!.brokers.some((each) => each.id === broker.id));
+});
+
+test('an account cannot move to a broker that has its number already', async () => {
+  const { browser: admin, id: adminId } = await signedIn(ADMIN);
+  const { session } = await signedIn(FIRST);
+  const [taken] = session.customer!.accounts;
+  const other = session.customer!.brokers.find((broker) => broker.id !== taken.brokerId)!;
+  const { browser, id } = await registered(admin);
+  await browser.ask('POST', '/api/password', { newPassword: 'my own password' });
+  const account = await addAccount(id, adminId, {
+    brokerId: other.id,
+    accountNumber: taken.accountNumber,
+    mode: taken.mode,
+  });
+
+  const path = `/api/me/accounts/${account.id}/broker`;
+  const { status, data } = await browser.call('PUT', path, { brokerId: taken.brokerId });
+  assert.equal(status, 409);
+  assert.match(data.error, /^เลขบัญชีเทรดนี้ลงทะเบียน/);
 });
