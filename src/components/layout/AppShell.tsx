@@ -251,17 +251,19 @@ export const AppShell: React.FC<{
                   className="flex max-w-[180px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-left transition hover:border-sky-500/40 sm:max-w-none sm:gap-2 sm:px-3 dark:border-slate-800 dark:bg-slate-900/80"
                 >
                   <div className="min-w-0">
-                    {customer && activeAccount ? (
+                    {customer ? (
                       <>
                         <div className="flex items-center gap-1.5">
-                          <AccountModeBadge mode={activeAccount.mode} />
+                          {activeAccount && <AccountModeBadge mode={activeAccount.mode} />}
                           <span className="truncate text-xs font-semibold text-slate-900 sm:text-sm dark:text-white">
                             {customer.profile.displayName}
                           </span>
                         </div>
                         <p className="font-mono-num hidden truncate text-[11px] text-slate-500 sm:block dark:text-slate-400">
-                          #{activeAccount.accountNumber} • {activeBroker?.name} •{' '}
-                          {customer.plans.length} Plan
+                          {activeAccount
+                            ? `#${activeAccount.accountNumber} • ${activeBroker?.name}`
+                            : 'ยังไม่มีบัญชีเทรด'}{' '}
+                          • {customer.plans.length} Plan
                         </p>
                       </>
                     ) : (
@@ -285,6 +287,11 @@ export const AppShell: React.FC<{
                           <p className="px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                             บัญชีเทรดของ {customer.profile.fullName}
                           </p>
+                          {customer.accounts.length === 0 && (
+                            <p className="px-2.5 py-2 text-xs text-slate-500 dark:text-slate-400">
+                              ยังไม่มีบัญชีเทรด
+                            </p>
+                          )}
                           <div className="space-y-1">
                             {customer.accounts.map((acc) => {
                               const selected = acc.id === activeAccount?.id;

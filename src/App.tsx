@@ -35,7 +35,7 @@ const ActiveView: React.FC<Props> = ({ sample }) => {
     case 'cockpit':
       return admin && <AdminPlanCockpitView admin={admin} />;
     case 'profile':
-      if (customer && activeAccount) {
+      if (customer) {
         return <ProfileView customer={customer} activeAccount={activeAccount} />;
       }
       return (

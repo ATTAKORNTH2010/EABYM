@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Building2,
   Check,
   Copy,
   Eye,
@@ -17,7 +16,6 @@ import {
 import { useTrading } from '../../context/TradingContext';
 import { formatDay } from '../../format';
 import type { AdminData, CustomerSummary, NewPassword, PackageTier } from '../../types/api';
-import type { AccountMode } from '../../types/trading';
 import { AccountModeBadge, RiskBadge, formatMoney } from '../common/StatusBadge';
 
 /** '2027-12-20' for 20 December 2026 */
@@ -28,7 +26,7 @@ function inOneYear(): string {
 }
 
 export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => {
-  const { customers, plans: allMasterPlans, brokers, tiers } = admin;
+  const { customers, plans: allMasterPlans, tiers } = admin;
   const {
     setActiveTab,
     customer: customerOnScreen,
@@ -53,14 +51,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
   const [phone, setPhone] = useState('');
   const [tierCode, setTierCode] = useState(tiers[0].code);
   const [subscriptionExpiresOn, setSubscriptionExpiresOn] = useState(inOneYear);
-  const [kycVerified, setKycVerified] = useState(false);
   const [lineHandle, setLineHandle] = useState('');
   const [telegramHandle, setTelegramHandle] = useState('');
-  const [brokerId, setBrokerId] = useState(brokers[0].id);
-  const [accountNumber, setAccountNumber] = useState('');
-  const [accountLabel, setAccountLabel] = useState('');
-  const [accountMode, setAccountMode] = useState<AccountMode>('real');
-  const [initialBalance, setInitialBalance] = useState('');
   const [selectedPlanIds, setSelectedPlanIds] = useState<string[]>(tiers[0].planIds);
   const [notes, setNotes] = useState('');
 
@@ -95,14 +87,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
       phone,
       tierCode,
       subscriptionExpiresOn,
-      kycVerified,
       lineHandle,
       telegramHandle,
-      brokerId,
-      accountNumber,
-      accountLabel,
-      accountMode,
-      initialBalance: Number(initialBalance),
       // Without plans that were deleted while the form was open
       planIds: selectedPlanIds.filter((id) => allMasterPlans.some((plan) => plan.id === id)),
       notes,
@@ -113,12 +99,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
     setFullName('');
     setEmail('');
     setPhone('');
-    setKycVerified(false);
     setLineHandle('');
     setTelegramHandle('');
-    setAccountNumber('');
-    setAccountLabel('');
-    setInitialBalance('');
     setNotes('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -161,7 +143,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               ระบบลงทะเบียนลูกค้า (Admin Register)
             </h1>
             <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-              สร้างบัญชีลูกค้าใหม่ ผูกโบรกเกอร์ และกำหนดสิทธิ์ Plan เฉพาะราย — หน้า Technical ของลูกค้าจะแสดงเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
+              สร้างบัญชีลูกค้าใหม่ และกำหนดสิทธิ์ Plan เฉพาะราย — หน้า Technical ของลูกค้าจะแสดงเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
             </p>
           </div>
 
@@ -378,16 +360,6 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={kycVerified}
-                onChange={(e) => setKycVerified(e.target.checked)}
-                className="h-4 w-4 accent-indigo-500"
-              />
-              ตรวจเอกสารยืนยันตัวตน (KYC) แล้ว
-            </label>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -418,95 +390,12 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
             </div>
           </div>
 
-          {/* Step 2: Broker & Trading Account Binding */}
-          <div className="space-y-3 border-t border-slate-200/80 pt-4 dark:border-slate-800">
-            <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-              <Building2 className="h-3.5 w-3.5 text-sky-500" />
-              2. ผูกโบรกเกอร์ & บัญชีเทรดเริ่มต้น
-            </p>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  โบรกเกอร์
-                </label>
-                <select
-                  value={brokerId}
-                  onChange={(e) => setBrokerId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                >
-                  {brokers.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.platform}
-                      {b.server && ` • ${b.server}`})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  หมายเลขบัญชีเทรด (MT4/MT5 ID) <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={40}
-                  value={accountNumber}
-                  onChange={(e) => setAccountNumber(e.target.value)}
-                  placeholder="เช่น 66104928"
-                  className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  ประเภทพอร์ต & ชื่อพอร์ต
-                </label>
-                <div className="mt-1 flex gap-1.5">
-                  <select
-                    value={accountMode}
-                    onChange={(e) => setAccountMode(e.target.value as AccountMode)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  >
-                    <option value="real">REAL</option>
-                    <option value="demo">DEMO</option>
-                  </select>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={accountLabel}
-                    onChange={(e) => setAccountLabel(e.target.value)}
-                    placeholder="พอร์ตหลัก"
-                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  ยอดเงินตั้งต้น (Balance USD) <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  step="any"
-                  value={initialBalance}
-                  onChange={(e) => setInitialBalance(e.target.value)}
-                  placeholder="เช่น 5000"
-                  className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Step 3: Plan Entitlement Assignment */}
+          {/* Step 2: Plan Entitlement Assignment */}
           <div className="space-y-3 border-t border-slate-200/80 pt-4 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                3. กำหนดสิทธิ์ Plan ที่ลูกค้าใช้งานได้ ({selectedPlanIds.length}/
+                2. กำหนดสิทธิ์ Plan ที่ลูกค้าใช้งานได้ ({selectedPlanIds.length}/
                 {allMasterPlans.length})
               </p>
               <div className="flex items-center gap-2 text-[11px]">
@@ -679,7 +568,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                           บันทึก: {cust.notes}
                         </p>
                       )}
-                      {primaryAcc && (
+                      {primaryAcc ? (
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                           <AccountModeBadge mode={primaryAcc.mode} />
                           <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-200">
@@ -690,6 +579,10 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                             {primaryAcc.brokerName} ({formatMoney(primaryAcc.balance)})
                           </span>
                         </div>
+                      ) : (
+                        <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+                          ยังไม่มีบัญชีเทรด
+                        </p>
                       )}
                     </div>
 

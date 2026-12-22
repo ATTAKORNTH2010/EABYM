@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BadgeCheck,
   BarChart3,
   Building2,
   CreditCard,
@@ -28,10 +27,11 @@ type ProfileSection = 'all' | 'user' | 'broker' | 'account' | 'trading';
 /** In place of the plan's name */
 const OPENED_BY_HAND = 'เปิดออเดอร์เอง';
 
-export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Account }> = ({
-  customer,
-  activeAccount,
-}) => {
+export const ProfileView: React.FC<{
+  customer: CustomerData;
+  /** Empty until the customer has a trading account */
+  activeAccount: Account | undefined;
+}> = ({ customer, activeAccount }) => {
   const { profile, plans, brokers, accounts, trades } = customer;
   const {
     session,
@@ -45,10 +45,12 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
   /** An Admin only looks */
   const canEdit = session?.user?.role === 'customer';
 
-  const activeBroker = brokers.find((b) => b.id === activeAccount.brokerId);
-  const isConnected = activeAccount.connection === 'connected';
-  const equity = activeAccount.balance + activeAccount.credit + activeAccount.floatingProfit;
-  const freeMargin = Math.max(0, equity - activeAccount.marginUsed);
+  const activeBroker = brokers.find((b) => b.id === activeAccount?.brokerId);
+  const isConnected = activeAccount?.connection === 'connected';
+  const equity = activeAccount
+    ? activeAccount.balance + activeAccount.credit + activeAccount.floatingProfit
+    : 0;
+  const freeMargin = Math.max(0, equity - (activeAccount?.marginUsed ?? 0));
 
   const [sectionFilter, setSectionFilter] = useState<ProfileSection>('all');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'win' | 'loss'>('all');
@@ -70,8 +72,8 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
   const [newBrokerLeverage, setNewBrokerLeverage] = useState(500);
 
   const activeHistory = useMemo(
-    () => trades.filter((t) => t.accountId === activeAccount.id),
-    [trades, activeAccount.id]
+    () => trades.filter((t) => t.accountId === activeAccount?.id),
+    [trades, activeAccount?.id]
   );
 
   // Trading Statistics
@@ -119,6 +121,7 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
 
   const handleAddBroker = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeAccount) return;
     const isSaved = await addBrokerConnection({
       accountId: activeAccount.id,
       name: newBrokerName,
@@ -204,17 +207,9 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
                 {profile.displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
-                    {profile.fullName}
-                  </h3>
-                  {profile.kycVerified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/[0.12] px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                      <BadgeCheck className="h-3 w-3" />
-                      KYC Verified
-                    </span>
-                  )}
-                </div>
+                <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
+                  {profile.fullName}
+                </h3>
                 <p className="font-mono-num mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   ID: {profile.memberCode} • แพ็กเกจ{' '}
                   <span className="font-semibold text-sky-600 dark:text-sky-400">
@@ -296,8 +291,24 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
           </section>
         )}
 
+        {/* In place of sections 2 to 4 until there is a trading account */}
+        {!activeAccount && sectionFilter !== 'user' && (
+          <section className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.06] p-4 sm:p-5 lg:col-span-7">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-amber-500" />
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-white">
+                ยังไม่มีบัญชีเทรด
+              </h2>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              ข้อมูลโบรกเกอร์ บัญชีเทรด และประวัติการเทรดจะแสดงที่นี่เมื่อมีบัญชีเทรดแล้ว
+              ตอนนี้ระบบยังไม่เปิดให้เลือกโบรกเกอร์และกรอกเลขบัญชี MT4/MT5
+            </p>
+          </section>
+        )}
+
         {/* 2. ข้อมูลโบรกเกอร์ที่ใช้ (Broker Connection) */}
-        {showSection('broker') && (
+        {activeAccount && showSection('broker') && (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 lg:col-span-7 dark:border-slate-800 dark:bg-[#111827]">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -459,7 +470,7 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
       </div>
 
       {/* 3. ข้อมูลบัญชี (Trading Accounts & Margin Details) */}
-      {showSection('account') && (
+      {activeAccount && showSection('account') && (
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#111827]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -563,7 +574,7 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
       )}
 
       {/* 4. ข้อมูลการเทรด (Trading Performance & Trade History) */}
-      {showSection('trading') && (
+      {activeAccount && showSection('trading') && (
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#111827]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -865,7 +876,7 @@ export const ProfileView: React.FC<{ customer: CustomerData; activeAccount: Acco
       )}
 
       {/* Add Broker Modal */}
-      {addBrokerOpen && (
+      {addBrokerOpen && activeAccount && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 backdrop-blur-sm sm:items-center sm:p-4">
           <form
             onSubmit={handleAddBroker}

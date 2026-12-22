@@ -42,7 +42,6 @@ export interface CustomerProfile {
   phone: string | null;
   /** The package's name */
   tier: string;
-  kycVerified: boolean;
   joinedOn: string;
   subscriptionExpiresOn: string;
   timezone: string;
@@ -148,8 +147,6 @@ export interface PackageTier {
 export interface AdminData {
   customers: CustomerSummary[];
   plans: MasterPlan[];
-  /** The brokers offered to everybody */
-  brokers: Broker[];
   tiers: PackageTier[];
 }
 
@@ -159,14 +156,8 @@ export interface NewCustomer {
   phone: string | null;
   tierCode: string;
   subscriptionExpiresOn: string;
-  kycVerified: boolean;
   lineHandle: string | null;
   telegramHandle: string | null;
-  brokerId: string;
-  accountNumber: string;
-  accountLabel: string | null;
-  accountMode: AccountMode;
-  initialBalance: number;
   planIds: string[];
   notes: string | null;
 }

@@ -1,17 +1,14 @@
 /** Admin Register: registering customers, their plans, suspending them and resetting passwords */
 import { randomInt } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../db/connect.js';
 import { hashPassword, temporaryPassword } from '../db/password.js';
 import {
-  brokerConnections,
-  brokers,
   customerPlanGrants,
   customers,
   notificationSettings,
   sessions,
-  tradingAccounts,
   users,
 } from '../db/schema.js';
 import type { NewCustomer } from '../src/types/api.js';
@@ -26,14 +23,8 @@ export const Registration = z.object({
   phone: optionalText(40),
   tierCode: text(60),
   subscriptionExpiresOn: z.iso.date(),
-  kycVerified: z.boolean(),
   lineHandle: optionalText(80),
   telegramHandle: optionalText(80),
-  brokerId: z.uuid(),
-  accountNumber: text(40),
-  accountLabel: optionalText(80),
-  accountMode: z.enum(['real', 'demo']),
-  initialBalance: z.number().min(0).max(1_000_000_000),
   planIds: z.array(z.uuid()),
   notes: optionalText(2000),
 }) satisfies z.ZodType<NewCustomer>;
@@ -54,6 +45,10 @@ async function freeMemberCode(tx: Transaction): Promise<string> {
   return taken ? freeMemberCode(tx) : memberCode;
 }
 
+/**
+ * Without a trading account, which the customer is to add with its broker: no page does that yet.
+ * The plans are granted now. Whatever adds the account has to fill in its EA settings (followGrants).
+ */
 export async function register(
   db: Database,
   adminId: string,
@@ -64,12 +59,6 @@ export async function register(
 
   const customerId = await changePlans(db, async (tx) => {
     await refuseDeleted(tx, input.planIds);
-    const [broker] = await tx
-      .select({ server: brokers.server })
-      .from(brokers)
-      .where(and(eq(brokers.id, input.brokerId), isNull(brokers.ownerCustomerId)));
-    if (!broker) throw choiceIsGone();
-
     const [{ id }] = await tx
       .insert(users)
       .values({
@@ -88,28 +77,10 @@ export async function register(
       phone: input.phone,
       lineHandle: input.lineHandle,
       telegramHandle: input.telegramHandle,
-      kycVerified: input.kycVerified,
       registeredBy: adminId,
       notes: input.notes,
     });
     await tx.insert(notificationSettings).values({ userId: id });
-
-    const [account] = await tx
-      .insert(tradingAccounts)
-      .values({
-        customerId: id,
-        brokerId: input.brokerId,
-        server: broker.server,
-        accountNumber: input.accountNumber,
-        label: input.accountLabel ?? 'พอร์ตหลัก',
-        mode: input.accountMode,
-        balance: input.initialBalance,
-        dailyStartEquity: input.initialBalance,
-        totalDeposits: input.initialBalance,
-      })
-      .returning({ id: tradingAccounts.id });
-    await tx.insert(brokerConnections).values({ tradingAccountId: account.id });
-
     await grant(tx, adminId, id, input.planIds);
     return id;
   });
