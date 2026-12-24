@@ -70,27 +70,39 @@ const PKCS8_START = Buffer.from('302e020100300506032b657004220420', 'hex');
 
 /** Takes the 128 characters that Exness shows once, or a key of one's own in a PEM file */
 export function loadSigningKey(typed: string): KeyObject {
-  const text = typed.replace(/\s+/g, '');
+  const text = typed.replace(/[\s\p{Cf}]+/gu, ''); // Cf: characters that do not show
   const pem = /^-----BEGINPRIVATEKEY-----(.+)-----ENDPRIVATEKEY-----$/.exec(text);
-  if (!pem && !/^[0-9a-f]{128}$/i.test(text)) {
-    throw new Refusal(
-      400,
-      `Private key ต้องเป็นตัวเลข 0–9 กับตัวอักษร a–f รวม 128 ตัว ที่กรอกมายาว ${text.length} ตัว กรุณาคัดลอกใหม่`
-    );
+  const own = pem && readKey(Buffer.from(pem[1], 'base64'));
+  if (own) return own.key;
+
+  // The last 64 characters are the public half of the first 64. So the key can be told from
+  // anything copied along with it, and a slip in copying shows.
+  const runs = text.match(/[0-9a-f]{128,}/gi) ?? [];
+  for (const run of runs) {
+    for (let start = 0; start + 128 <= run.length; start++) {
+      const raw = Buffer.from(run.slice(start, start + 128), 'hex');
+      const found = readKey(Buffer.concat([PKCS8_START, raw.subarray(0, 32)]));
+      if (found?.publicHalf.equals(raw.subarray(32))) return found.key;
+    }
   }
-  const raw = Buffer.from(text, 'hex');
-  const der = pem ? Buffer.from(pem[1], 'base64') : Buffer.concat([PKCS8_START, raw.subarray(0, 32)]);
+  throw new Refusal(
+    400,
+    pem || runs.length > 0
+      ? 'Private key ไม่ถูกต้อง อาจคัดลอกผิดบางตัว กรุณาคัดลอกใหม่'
+      : `Private key ต้องเป็นตัวเลข 0–9 กับตัวอักษร a–f รวม 128 ตัว ที่กรอกมายาว ${text.length} ตัว กรุณาคัดลอกใหม่`
+  );
+}
+
+/** Nothing if it is not an Ed25519 key */
+function readKey(der: Buffer) {
   try {
     const key = createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+    if (key.asymmetricKeyType !== 'ed25519') return null;
     const publicHalf = createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32);
-    // The last 64 characters are the public half, so a slip in copying shows here
-    if (key.asymmetricKeyType === 'ed25519' && (pem || publicHalf.equals(raw.subarray(32)))) {
-      return key;
-    }
+    return { key, publicHalf };
   } catch {
-    // Not a key at all
+    return null;
   }
-  throw new Refusal(400, 'Private key ไม่ถูกต้อง อาจคัดลอกผิดบางตัว กรุณาคัดลอกใหม่');
 }
 
 function signedHeaders({ apiKeyId, signingKey }: Access, path: string): Record<string, string> {
@@ -124,7 +136,7 @@ function refusalOf(status: number, code: number | undefined, account: string): E
     case 1000:
       return new ExnessRefusal(
         'key',
-        'Exness ไม่รับ API Key นี้ อาจคัดลอกไม่ครบ ถูกลบ หมดอายุ หรือจำกัด IP ไว้ (รหัส 1000)'
+        'Exness ไม่รับ API Key นี้ อาจคัดลอกไม่ครบ ถูกลบ หรือหมดอายุ (รหัส 1000)'
       );
     case 1001:
       return new ExnessRefusal(
@@ -134,7 +146,7 @@ function refusalOf(status: number, code: number | undefined, account: string): E
     case 1002:
       return new ExnessRefusal(
         'key',
-        `API Key นี้เปิดดูบัญชี #${account} ไม่ได้ ตอนสร้างกุญแจต้องเลือก Trading แบบ Read-only และเลือกบัญชีนี้ ซึ่งต้องเป็นบัญชีบนแพลตฟอร์ม Exness ไม่ใช่ MT4/MT5 (รหัส 1002)`
+        `API Key นี้เปิดดูบัญชี #${account} ไม่ได้ กรุณาสร้างกุญแจใหม่โดยเลือก Trading แบบ Read-only เลือกบัญชีนี้ และไม่จำกัด IP ถ้าไม่มีบัญชีนี้ให้เลือก แปลว่าไม่ได้อยู่บนแพลตฟอร์ม Exness (รหัส 1002)`
       );
     case 2000:
     case 2001:

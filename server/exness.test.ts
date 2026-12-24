@@ -3,11 +3,12 @@
  * other API tests it needs .env.local: npm run api:test
  */
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createPublicKey, randomBytes } from 'node:crypto';
 import { after, afterEach, before, mock, test } from 'node:test';
 import { eq, sql } from 'drizzle-orm';
 import * as t from '../db/schema.js';
 import type { Account, CustomerData, NewApiKey } from '../src/types/api.js';
+import { loadSigningKey } from './exness.js';
 import { type FakeAccount, type FakeDeal, FakeExness, newKeyPair } from './fake-exness.js';
 import {
   ADMIN,
@@ -292,7 +293,7 @@ test('a key that does not open the account changes nothing', async () => {
 
   // Noticed here, without asking Exness
   const asked = exness.asked.length;
-  await isRefused({ privateKey: `${typed.privateKey}0` }, 400, /ยาว 129 ตัว/);
+  await isRefused({ privateKey: typed.privateKey.slice(1) }, 400, /ยาว 127 ตัว/);
   const flipped = typed.privateKey.startsWith('0') ? '1' : '0';
   await isRefused({ privateKey: flipped + typed.privateKey.slice(1) }, 400, /คัดลอก/);
   await isRefused({ privateKey: ' ' }, 400, /privateKey/);
@@ -300,9 +301,24 @@ test('a key that does not open the account changes nothing', async () => {
   await isRefused({ accountNumber: 'MT5-1' }, 400, /เลขบัญชี/);
   assert.equal(exness.asked.length, asked);
 
-  // Spaces and line breaks come along when copying
-  const spaced = ` ${typed.privateKey.slice(0, 64)}\r\n${typed.privateKey.slice(64)}\n`;
-  await connect(browser, { ...typed, privateKey: spaced });
+});
+
+test('what was copied along with the key does no harm', async () => {
+  const { browser, typed, key } = await customerOfExness();
+  const { privateKey, apiKeyId } = typed;
+  const [first, second] = [privateKey.slice(0, 64), privateKey.slice(64)];
+  for (const copied of [
+    ` ${first}\r\n${second}\n`,
+    `${first}\u200b${second}`,
+    `a${privateKey}`,
+    `${privateKey}\r\n${apiKeyId}`,
+  ]) {
+    const found = createPublicKey(loadSigningKey(copied));
+    assert.deepEqual(found.export({ format: 'der', type: 'spki' }), key.spki);
+  }
+
+  const { accounts } = await connect(browser, { ...typed, privateKey: `${privateKey}7` });
+  assert.equal((await refresh(browser, accounts[0])).accounts[0].connection, 'connected');
 });
 
 test('a key of one’s own in a PEM file works too', async () => {
