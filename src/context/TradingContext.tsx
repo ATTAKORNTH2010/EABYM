@@ -210,7 +210,8 @@ export const TradingProvider: React.FC<{
   const isAdminPreviewingCustomer = Boolean(admin) && isPreviewing;
   const role: UserRole = admin && !isPreviewing ? 'admin' : 'customer';
 
-  const home = role === 'admin' ? 'admin' : hasSampleScreens ? 'dashboard' : 'profile';
+  // A customer starts on the page with their plans
+  const home = role === 'admin' ? 'admin' : 'profile';
   const isOpen = {
     dashboard: hasSampleScreens,
     technical: hasSampleScreens,
@@ -281,7 +282,7 @@ export const TradingProvider: React.FC<{
   const previewAsCustomer = (target: CustomerSummary) => {
     setActiveCustomerId(target.id);
     setIsPreviewing(true);
-    setActiveTab('technical');
+    setActiveTab(null);
     pushToast({
       type: 'info',
       title: `กำลังดูในมุมมองลูกค้า: ${target.fullName}`,

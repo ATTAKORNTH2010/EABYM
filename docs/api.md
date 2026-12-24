@@ -7,7 +7,7 @@
 | หน้า | ข้อมูล |
 |---|---|
 | Login | จริง |
-| โปรไฟล์ & บัญชี | จริง ส่วนที่ต้องมาจาก MT4/MT5 แสดง `-` ไว้ก่อน |
+| โปรไฟล์ & บัญชี | จริง ลูกค้าเข้าสู่ระบบแล้วมาที่หน้านี้ และเห็น Plan ที่ได้รับสิทธิ์ก่อนส่วนอื่น ส่วนที่ต้องมาจาก MT4/MT5 แสดง `-` ไว้ก่อน |
 | Admin Register | จริง |
 | Setup Plan Cockpit | จริง |
 | ภาพรวมพอร์ต, Technical & Plan, การแจ้งเตือน | ข้อมูลตัวอย่างใน [src/sample/](../src/sample) ซ่อนอยู่ใน Production ส่วนบน Preview และเครื่องนักพัฒนาเปิดได้ มีแถบ "ข้อมูลตัวอย่าง" และค่าที่แก้จะหายเมื่อโหลดหน้าใหม่ |
@@ -58,7 +58,7 @@ npm run admin:create -- --preview   # ฐานข้อมูล Preview จา
 | `POST /api/admin/customers` | Admin | `NewPassword` |
 | `PATCH /api/admin/customers/:customer` | Admin | `AdminData` |
 | `POST /api/admin/customers/:customer/password` | Admin | `NewPassword` |
-| `GET /api/admin/customers/:customer/profile` | Admin | `CustomerData` (ปุ่ม "ดูมุมมองลูกค้า" อ่านได้อย่างเดียว) |
+| `GET /api/admin/customers/:customer/profile` | Admin | `CustomerData` (ปุ่ม "ดูมุมมองลูกค้า" เปิดหน้าโปรไฟล์ของลูกค้า อ่านได้อย่างเดียว) |
 | `PUT /api/admin/customers/:customer/plans/:plan` | Admin | `AdminData` |
 | `DELETE /api/admin/customers/:customer/plans/:plan` | Admin | `AdminData` |
 | `POST /api/admin/plans` | Admin | `SavedPlan` |

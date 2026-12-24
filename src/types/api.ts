@@ -5,6 +5,7 @@
 import type {
   AccountMode,
   BrokerConnection,
+  IndicatorConfig,
   MasterPlan,
   PlanCockpitPreset,
   TradeRecord,
@@ -99,10 +100,32 @@ export interface ClosedTrade {
   closeReason: TradeRecord['closeReason'];
 }
 
+/** What a customer reads about a plan. Its settings stay with the Admin. */
+export type CustomerPlan = Pick<
+  MasterPlan,
+  | 'id'
+  | 'name'
+  | 'subtitle'
+  | 'masterName'
+  | 'version'
+  | 'riskLevel'
+  | 'symbols'
+  | 'timeframe'
+  | 'style'
+  | 'monthlyReturnRange'
+  | 'minCapitalUsd'
+  | 'description'
+  | 'defaultRiskPercent'
+  | 'defaultMaxOrders'
+> & {
+  /** Only those that are switched on */
+  indicators: Pick<IndicatorConfig, 'id' | 'name'>[];
+};
+
 export interface CustomerData {
   profile: CustomerProfile;
-  /** The plans an Admin granted */
-  plans: Pick<MasterPlan, 'id' | 'name'>[];
+  /** The plans an Admin granted, as they are now */
+  plans: CustomerPlan[];
   /** The shared brokers and the customer's own */
   brokers: Broker[];
   accounts: Account[];
