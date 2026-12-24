@@ -117,6 +117,7 @@ export async function adminData(db: Database): Promise<AdminData> {
         accountNumber: tradingAccounts.accountNumber,
         label: tradingAccounts.label,
         mode: tradingAccounts.mode,
+        currency: tradingAccounts.currency,
         balance: tradingAccounts.balance,
         brokerName: brokers.name,
       })
@@ -162,6 +163,13 @@ export async function adminData(db: Database): Promise<AdminData> {
   };
 }
 
+/** Of the account's open orders. Only for a broker that does not report the equity itself. */
+const openProfit = sql`(
+  select coalesce(sum(${openPositions.profit} + ${openPositions.swap} + ${openPositions.commission}), 0)
+  from ${openPositions} where ${openPositions.tradingAccountId} = ${tradingAccounts.id}
+)`;
+const equity = sql`coalesce(${tradingAccounts.equity}, ${tradingAccounts.balance} + ${tradingAccounts.credit} + ${openProfit})`;
+
 /** Read as the customer, so the database itself leaves out everybody else's rows */
 export function customerData(db: Database, customerId: string): Promise<CustomerData> {
   return asCustomer(db, customerId, async (tx) => {
@@ -190,15 +198,17 @@ export function customerData(db: Database, customerId: string): Promise<Customer
         label: tradingAccounts.label,
         mode: tradingAccounts.mode,
         currency: tradingAccounts.currency,
+        accountType: tradingAccounts.accountType,
+        leverage: tradingAccounts.leverage,
         balance: tradingAccounts.balance,
         credit: tradingAccounts.credit,
+        equity: equity.mapWith(Number),
         marginUsed: tradingAccounts.marginUsed,
-        floatingProfit: sql`(
-          select coalesce(sum(${openPositions.profit} + ${openPositions.swap} + ${openPositions.commission}), 0)
-          from ${openPositions} where ${openPositions.tradingAccountId} = ${tradingAccounts.id}
-        )`.mapWith(Number),
+        floatingProfit:
+          sql`${equity} - ${tradingAccounts.balance} - ${tradingAccounts.credit}`.mapWith(Number),
         syncedAt: tradingAccounts.syncedAt,
         connection: brokerConnections.status,
+        problem: brokerConnections.problem,
         latencyMs: brokerConnections.latencyMs,
         vpsRegion: brokerConnections.vpsRegion,
       })
@@ -206,6 +216,27 @@ export function customerData(db: Database, customerId: string): Promise<Customer
       .innerJoin(brokerConnections, eq(brokerConnections.tradingAccountId, tradingAccounts.id))
       .where(eq(tradingAccounts.customerId, customerId))
       .orderBy(asc(tradingAccounts.createdAt), asc(tradingAccounts.id));
+
+    const openOrders = await tx
+      .select({
+        id: openPositions.id,
+        accountId: openPositions.tradingAccountId,
+        ticket: openPositions.ticket,
+        symbol: openPositions.symbol,
+        side: openPositions.side,
+        lot: openPositions.lot,
+        openPrice: openPositions.openPrice,
+        stopLoss: openPositions.stopLoss,
+        takeProfit: openPositions.takeProfit,
+        // A broker that reports the equity has taken the swap and commission off the balance already
+        profit: sql`${openPositions.profit} + case when ${tradingAccounts.equity} is null
+          then ${openPositions.swap} + ${openPositions.commission} else 0 end`.mapWith(Number),
+        openedAt: openPositions.openedAt,
+      })
+      .from(openPositions)
+      .innerJoin(tradingAccounts, eq(tradingAccounts.id, openPositions.tradingAccountId))
+      .where(eq(tradingAccounts.customerId, customerId))
+      .orderBy(desc(openPositions.openedAt));
 
     const trades = await tx
       .select({
@@ -242,9 +273,13 @@ export function customerData(db: Database, customerId: string): Promise<Customer
         ...account,
         syncedAt: account.syncedAt?.toISOString() ?? null,
       })),
+      openOrders: openOrders.map((order) => ({
+        ...order,
+        openedAt: order.openedAt.toISOString(),
+      })),
       trades: trades.map((trade) => ({
         ...trade,
-        openedAt: trade.openedAt.toISOString(),
+        openedAt: trade.openedAt?.toISOString() ?? null,
         closedAt: trade.closedAt.toISOString(),
       })),
     };

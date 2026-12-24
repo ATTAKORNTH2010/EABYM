@@ -4,7 +4,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
 
 **Production:** https://eabym.vercel.app
 
-> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. Nothing is sent to a broker or to MT4/MT5 yet.
+> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. An account on Exness's own platform is read with a read-only API key. Nothing places orders, and MT4/MT5 is not connected.
 
 ## Core Flows
 
@@ -13,7 +13,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - `Admin`: routes to Admin Register & Customer Plan Entitlement Console
   - `Customer`: routes to their Profile, which opens with the Plans an Admin granted, with strict data isolation
 - **Admin-Only Register & Plan Permissions**
-  - Register new customers with a one-time temporary password and per-customer Master Plan entitlements. Customers add their own broker and trading account on the Dashboard, which does not run on real data yet
+  - Register new customers with a one-time temporary password and per-customer Master Plan entitlements. Customers connect their own Exness account on the Profile page
   - There is no self sign-up. The first Admin is created with `npm run admin:create`
   - Toggle customer Plan access and Active/Suspended status live
 - **Setup Plan Cockpit (Admin only)**
@@ -29,7 +29,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - Tune Core Indicator parameters and toggle Add-on filter Indicators + Risk Guard (Auto % Risk / Fixed Lot, Max Daily Loss, minimum R:R, max trades per day, flat-by time, News & Session Filter)
   - Save the tuned Indicators and Risk Guard as a named Personal Plan, switch between Personal Plans, or reset to the Master Plan values at any time
 - **Profile & Notifications**
-  - Granted Plans, User Profile, Broker & VPS connection test, Account metrics, Trading summary & order history
+  - Granted Plans, User Profile, Exness account connection (read-only API key), Account metrics, open orders, Trading summary & order history
   - Categorized Notification feed + Push/LINE/Telegram/Email channels & threshold rules
 
 ## Scripts

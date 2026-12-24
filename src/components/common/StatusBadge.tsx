@@ -1,14 +1,15 @@
 import React from 'react';
 import type { AccountMode, BotStatus, RiskLevel } from '../../types/trading';
 
-export function formatMoney(value: number, showSign = false): string {
+/** '$1,234.50', or '1,234.50 EUR' for another currency */
+export function formatMoney(value: number, showSign = false, currency = 'USD'): string {
   const abs = Math.abs(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  if (value < 0) return `-$${abs}`;
-  if (showSign && value > 0) return `+$${abs}`;
-  return `$${abs}`;
+  const amount = currency === 'USD' ? `$${abs}` : `${abs} ${currency}`;
+  if (value < 0) return `-${amount}`;
+  return showSign && value > 0 ? `+${amount}` : amount;
 }
 
 export function formatUptime(totalSeconds: number): string {

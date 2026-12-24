@@ -269,7 +269,7 @@ test('customers, accounts, brokers and orders come back as they were', async () 
           lot: p.lot,
           swap: p.swap,
           commission: p.commission,
-          profit: p.profit,
+          profit: p.profit!,
           planName: p.planName!,
         }))
         .sort(byTicket),
@@ -300,7 +300,7 @@ test('customers, accounts, brokers and orders come back as they were', async () 
     );
   }
   const [trade] = await db.select().from(t.closedTrades).where(eq(t.closedTrades.ticket, '49199820'));
-  assert.equal(trade.openedAt.toISOString(), '2026-12-05T01:15:00.000Z'); // 08:15 in Bangkok
+  assert.equal(trade.openedAt?.toISOString(), '2026-12-05T01:15:00.000Z'); // 08:15 in Bangkok
   assert.equal(trade.closedAt.toISOString(), '2026-12-05T03:02:00.000Z');
 });
 
@@ -498,10 +498,11 @@ test('secrets cannot be read, not even a customer’s own', async () => {
   await assertFails(REFUSED, asSecond((tx) => tx.select().from(t.sessions)));
   await assertFails(REFUSED, asSecond((tx) => tx.select({ h: t.users.passwordHash }).from(t.users)));
   await assertFails(REFUSED, asSecond((tx) => tx.select({ n: t.customers.notes }).from(t.customers)));
-  await assertFails(
-    REFUSED,
-    asSecond((tx) => tx.select({ p: t.brokerConnections.passwordCiphertext }).from(t.brokerConnections))
-  );
+  const { passwordCiphertext, apiKeyId, accessPoint, problem } = t.brokerConnections;
+  for (const secret of [passwordCiphertext, apiKeyId, accessPoint]) {
+    await assertFails(REFUSED, asSecond((tx) => tx.select({ secret }).from(t.brokerConnections)));
+  }
+  await asSecond((tx) => tx.select({ problem }).from(t.brokerConnections));
 });
 
 test('a customer can do what the screens offer', async () => {
@@ -625,6 +626,8 @@ test('a customer cannot reach past their own account', async () => {
     'state of the EA': (tx) =>
       tx.update(t.eaSettings).set({ status: 'running', startedAt: new Date() }),
     'state of the connection': (tx) => tx.update(t.brokerConnections).set({ status: 'connected' }),
+    'own API key': (tx) => tx.update(t.brokerConnections).set({ apiKeyId: 'x' }),
+    'own trades': (tx) => tx.update(t.closedTrades).set({ profit: 1e6 }),
     'plan without rights': (tx) =>
       tx.update(t.eaSettings).set({ masterPlanId: notGranted.masterPlanId }),
     'personal plan of another': (tx) =>
@@ -684,6 +687,8 @@ test('values outside the limits on screen, readable passwords and rewritten hist
     BREAKS_A_CHECK,
     db.update(t.brokerConnections).set({ passwordCiphertext: Buffer.from('secret') })
   );
+  await assertFails(BREAKS_A_CHECK, db.update(t.brokerConnections).set({ apiKeyId: 'no private half' }));
+  await assertFails(BREAKS_A_CHECK, db.update(t.tradingAccounts).set({ currency: '$' }));
   await assertFails(RAISED, db.update(t.masterPlanVersions).set({ defaultLot: 0.5 }));
   await assertFails(RAISED, db.update(t.eaConfigSnapshots).set({ configHash: 'x' }));
 });

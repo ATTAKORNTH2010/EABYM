@@ -19,21 +19,27 @@ import {
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { formatDay, formatDuration, formatMoment, formatTimezone } from '../../format';
-import type { Account, Broker, CustomerData } from '../../types/api';
+import type { Account, Broker, ClosedTrade, CustomerData } from '../../types/api';
 import { AccountModeBadge, formatMoney } from '../common/StatusBadge';
+import { ExnessConnection } from './ExnessConnection';
+import { ExnessForm } from './ExnessForm';
 import { GrantedPlans } from './GrantedPlans';
+import { OpenOrders } from './OpenOrders';
 
 type ProfileSection = 'all' | 'plan' | 'user' | 'broker' | 'account' | 'trading';
 
 /** In place of the plan's name */
 const OPENED_BY_HAND = 'เปิดออเดอร์เอง';
 
+const durationOf = ({ openedAt, closedAt }: ClosedTrade) =>
+  openedAt ? formatDuration(openedAt, closedAt) : 'ไม่ทราบเวลาเปิด';
+
 export const ProfileView: React.FC<{
   customer: CustomerData;
   /** Empty until the customer has a trading account */
   activeAccount: Account | undefined;
 }> = ({ customer, activeAccount }) => {
-  const { profile, plans, brokers, accounts, trades } = customer;
+  const { profile, plans, brokers, accounts, openOrders, trades } = customer;
   const {
     session,
     updateUser,
@@ -47,11 +53,13 @@ export const ProfileView: React.FC<{
   const canEdit = session?.user?.role === 'customer';
 
   const activeBroker = brokers.find((b) => b.id === activeAccount?.brokerId);
+  /** Read with an API key. MT4 and MT5 are not connected yet. */
+  const isExness = activeBroker?.platform === 'API';
   const isConnected = activeAccount?.connection === 'connected';
-  const equity = activeAccount
-    ? activeAccount.balance + activeAccount.credit + activeAccount.floatingProfit
-    : 0;
+  const equity = activeAccount?.equity ?? 0;
   const freeMargin = Math.max(0, equity - (activeAccount?.marginUsed ?? 0));
+  const money = (value: number, showSign?: boolean) =>
+    formatMoney(value, showSign, activeAccount?.currency);
 
   const [sectionFilter, setSectionFilter] = useState<ProfileSection>('all');
   const [historyFilter, setHistoryFilter] = useState<'all' | 'win' | 'loss'>('all');
@@ -64,6 +72,9 @@ export const ProfileView: React.FC<{
   const [formPhone, setFormPhone] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const isNewEmail = formEmail.trim() !== profile.email;
+
+  // Exness form: for a new account, or for a new key of the one on screen
+  const [exnessForm, setExnessForm] = useState<'account' | 'key' | null>(null);
 
   // Add Broker Modal state
   const [addBrokerOpen, setAddBrokerOpen] = useState(false);
@@ -283,14 +294,32 @@ export const ProfileView: React.FC<{
               </h2>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              ข้อมูลโบรกเกอร์ บัญชีเทรด และประวัติการเทรดจะแสดงที่นี่เมื่อมีบัญชีเทรดแล้ว
-              ตอนนี้ระบบยังไม่เปิดให้เลือกโบรกเกอร์และกรอกเลขบัญชี MT4/MT5
+              ยอดเงิน ออเดอร์ที่เปิดอยู่ และประวัติการเทรดจะแสดงที่นี่เมื่อเชื่อมบัญชีแล้ว
+              ตอนนี้รองรับบัญชีบนแพลตฟอร์มของ Exness ซึ่งเชื่อมด้วย API Key
             </p>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setExnessForm('account')}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-400"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                เชื่อมบัญชี Exness
+              </button>
+            )}
           </section>
         )}
 
         {/* 2. ข้อมูลโบรกเกอร์ที่ใช้ (Broker Connection) */}
-        {activeAccount && showSection('broker') && (
+        {activeAccount && isExness && showSection('broker') && (
+          <ExnessConnection
+            key={activeAccount.id}
+            account={activeAccount}
+            canEdit={canEdit}
+            onNewKey={() => setExnessForm('key')}
+          />
+        )}
+        {activeAccount && !isExness && showSection('broker') && (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 lg:col-span-7 dark:border-slate-800 dark:bg-[#111827]">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -405,7 +434,7 @@ export const ProfileView: React.FC<{
                 โบรกเกอร์ที่รองรับ / สลับการเชื่อมต่อ
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {brokers.map((b) => {
+                {brokers.filter((b) => b.platform !== 'API').map((b) => {
                   const isActive = b.id === activeAccount.brokerId;
                   return (
                     <button
@@ -461,10 +490,24 @@ export const ProfileView: React.FC<{
                 ข้อมูลบัญชีเทรด (Trading Accounts)
               </h2>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              อัปเดตล่าสุด:{' '}
-              {activeAccount.syncedAt ? formatMoment(activeAccount.syncedAt) : 'ยังไม่มีข้อมูลจาก MT4/MT5'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                อัปเดตล่าสุด:{' '}
+                {activeAccount.syncedAt
+                  ? formatMoment(activeAccount.syncedAt)
+                  : 'ยังไม่มีข้อมูลจากโบรกเกอร์'}
+              </span>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setExnessForm('account')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  เชื่อมบัญชี Exness
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Account Selector Cards */}
@@ -500,7 +543,7 @@ export const ProfileView: React.FC<{
                   <div className="text-right">
                     <p className="text-[11px] text-slate-400">Balance</p>
                     <p className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
-                      {formatMoney(acc.balance)}
+                      {formatMoney(acc.balance, false, acc.currency)}
                     </p>
                     {selected && (
                       <span className="mt-1 inline-block text-[10px] font-semibold text-sky-600 dark:text-sky-400">
@@ -516,18 +559,18 @@ export const ProfileView: React.FC<{
           {/* Detailed Financial Breakdown */}
           <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {[
-              { label: 'Balance', value: formatMoney(activeAccount.balance) },
-              { label: 'Equity', value: formatMoney(equity) },
+              { label: 'Balance', value: money(activeAccount.balance) },
+              { label: 'Equity', value: money(equity) },
               {
                 label: 'Floating P/L',
-                value: formatMoney(activeAccount.floatingProfit, true),
+                value: money(activeAccount.floatingProfit, true),
                 color:
                   activeAccount.floatingProfit >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400',
               },
-              { label: 'Margin Used', value: formatMoney(activeAccount.marginUsed) },
-              { label: 'Free Margin', value: formatMoney(freeMargin) },
+              { label: 'Margin Used', value: money(activeAccount.marginUsed) },
+              { label: 'Free Margin', value: money(freeMargin) },
               {
                 label: 'Margin Level',
                 value:
@@ -570,6 +613,21 @@ export const ProfileView: React.FC<{
             </span>
           </div>
 
+          <OpenOrders
+            orders={openOrders.filter((order) => order.accountId === activeAccount.id)}
+            currency={activeAccount.currency}
+            isEstimate={isExness}
+          />
+
+          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+            ออเดอร์ที่ปิดแล้ว
+            {isExness && (
+              <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
+                Exness ให้ดูย้อนหลังประมาณ 1 เดือน ส่วนที่ดึงมาแล้ว EABYM เก็บไว้ให้
+              </span>
+            )}
+          </h3>
+
           {/* Trading Stats Cards */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
@@ -581,7 +639,7 @@ export const ProfileView: React.FC<{
                     : 'text-rose-500'
                 }`}
               >
-                {formatMoney(tradeStats.netProfit, true)}
+                {money(tradeStats.netProfit, true)}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/60">
@@ -645,7 +703,7 @@ export const ProfileView: React.FC<{
           {filteredHistory.length === 0 && (
             <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
               {activeHistory.length === 0
-                ? 'ยังไม่มีประวัติการเทรด จะแสดงเมื่อระบบเชื่อมต่อ MT4/MT5 แล้ว'
+                ? 'ยังไม่มีประวัติการเทรด'
                 : 'ไม่พบออเดอร์ที่ค้นหา'}
             </p>
           )}
@@ -679,7 +737,7 @@ export const ProfileView: React.FC<{
                         : 'text-rose-500'
                     }`}
                   >
-                    {formatMoney(item.profit, true)}
+                    {money(item.profit, true)}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -690,7 +748,7 @@ export const ProfileView: React.FC<{
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
                   <span>{formatMoment(item.closedAt)}</span>
-                  <span>{formatDuration(item.openedAt, item.closedAt)}</span>
+                  <span>{durationOf(item)}</span>
                 </div>
               </div>
             ))}
@@ -743,7 +801,7 @@ export const ProfileView: React.FC<{
                     <td className="py-2.5 text-slate-500 dark:text-slate-400">
                       {formatMoment(item.closedAt)}{' '}
                       <span className="text-slate-400">
-                        ({formatDuration(item.openedAt, item.closedAt)})
+                        ({durationOf(item)})
                       </span>
                     </td>
                     <td
@@ -753,7 +811,7 @@ export const ProfileView: React.FC<{
                           : 'text-rose-500'
                       }`}
                     >
-                      {formatMoney(item.profit, true)}
+                      {money(item.profit, true)}
                     </td>
                   </tr>
                 ))}
@@ -855,6 +913,13 @@ export const ProfileView: React.FC<{
             </div>
           </form>
         </div>
+      )}
+
+      {exnessForm && (
+        <ExnessForm
+          accountNumber={exnessForm === 'key' ? activeAccount?.accountNumber : undefined}
+          onClose={() => setExnessForm(null)}
+        />
       )}
 
       {/* Add Broker Modal */}

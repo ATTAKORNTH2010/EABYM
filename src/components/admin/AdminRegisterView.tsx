@@ -576,7 +576,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                           </span>
                           <span className="text-slate-400">•</span>
                           <span className="text-slate-500 dark:text-slate-400">
-                            {primaryAcc.brokerName} ({formatMoney(primaryAcc.balance)})
+                            {primaryAcc.brokerName} (
+                            {formatMoney(primaryAcc.balance, false, primaryAcc.currency)})
                           </span>
                         </div>
                       ) : (
