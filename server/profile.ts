@@ -5,7 +5,7 @@ import { asCustomer, type Database, type Transaction } from '../db/connect.js';
 import { brokerConnections, brokers, customers, tradingAccounts, users } from '../db/schema.js';
 import type { NewBroker, ProfileChange, SessionUser } from '../src/types/api.js';
 import { shortName } from './customers.js';
-import { choiceIsGone, optionalText, text } from './http.js';
+import { choiceIsGone, optionalText, Refusal, text } from './http.js';
 import { confirmPassword } from './sign-in.js';
 
 export const Profile = z.object({
@@ -69,28 +69,38 @@ export async function addBroker(
 }
 
 async function moveAccount(tx: Transaction, accountId: string, brokerId: string): Promise<void> {
-  const [broker] = await tx
-    .select({ server: brokers.server })
+  const [from] = await tx
+    .select({ platform: brokers.platform })
+    .from(tradingAccounts)
+    .innerJoin(brokers, eq(brokers.id, tradingAccounts.brokerId))
+    .where(eq(tradingAccounts.id, accountId));
+  const [to] = await tx
+    .select({ platform: brokers.platform, server: brokers.server })
     .from(brokers)
     .where(eq(brokers.id, brokerId));
-  if (!broker) throw choiceIsGone();
-  const moved = await tx
+  if (!from || !to) throw choiceIsGone();
+  // Such an account comes from exness-accounts.ts and exists nowhere else
+  if (from.platform === 'API' || to.platform === 'API') {
+    throw new Refusal(409, 'บัญชีบนแพลตฟอร์ม Exness ย้ายไปหรือย้ายมาจากโบรกเกอร์อื่นไม่ได้');
+  }
+  await tx
     .update(tradingAccounts)
-    .set({ brokerId, server: broker.server })
-    .where(eq(tradingAccounts.id, accountId))
-    .returning({ id: tradingAccounts.id });
-  if (moved.length === 0) throw choiceIsGone();
+    .set({ brokerId, server: to.server })
+    .where(eq(tradingAccounts.id, accountId));
 }
 
-/** The saved state and MT4/MT5 password belong to the broker the account has just left */
-async function forgetConnection(db: Database, accountId: string): Promise<void> {
+/** The saved state and the password or API key belong to the broker the account leaves */
+export async function forgetConnection(db: Database, accountId: string): Promise<void> {
   await db
     .update(brokerConnections)
     .set({
       status: 'disconnected',
+      problem: null,
       latencyMs: null,
       vpsRegion: null,
       lastHeartbeatAt: null,
+      accessPoint: null,
+      apiKeyId: null,
       passwordCiphertext: null,
       passwordIv: null,
       passwordTag: null,

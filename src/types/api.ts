@@ -50,7 +50,7 @@ export interface CustomerProfile {
   telegramHandle: string | null;
 }
 
-/** The empty fields are not known yet: nobody typed them, and MT4/MT5 is not connected */
+/** The empty fields are not known yet: nobody typed them */
 export interface Broker {
   id: string;
   name: string;
@@ -72,16 +72,38 @@ export interface Account {
   label: string;
   mode: AccountMode;
   currency: TradingAccount['currency'];
+  /** The broker's own words, e.g. Standard. Empty if it does not report them. */
+  accountType: string | null;
+  leverage: string | null;
   balance: number;
   credit: number;
+  equity: number;
   marginUsed: number;
-  /** Of the open orders, with swap and commission */
+  /** What closing every open order now would add to the balance */
   floatingProfit: number;
-  /** When MT4/MT5 last reported; empty if it never did */
+  /** When the broker last reported; empty if it never did */
   syncedAt: string | null;
+  /** reconnecting: the last attempt failed, but the next one may work */
   connection: BrokerConnection['status'];
+  /** Why the last attempt failed, in Thai */
+  problem: string | null;
   latencyMs: number | null;
   vpsRegion: string | null;
+}
+
+export interface OpenOrder {
+  id: string;
+  accountId: string;
+  ticket: string;
+  symbol: string;
+  side: TradeRecord['side'];
+  lot: number;
+  openPrice: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  /** What closing it now would add to the balance. Empty if there is no price to work it out with. */
+  profit: number | null;
+  openedAt: string;
 }
 
 export interface ClosedTrade {
@@ -93,9 +115,10 @@ export interface ClosedTrade {
   lot: number;
   /** With swap and commission */
   profit: number;
-  openedAt: string;
+  /** Empty if it was opened before the history the broker keeps */
+  openedAt: string | null;
   closedAt: string;
-  /** Empty for an order opened by hand in MT4/MT5 */
+  /** Empty for an order opened by hand at the broker */
   planName: string | null;
   closeReason: TradeRecord['closeReason'];
 }
@@ -129,6 +152,7 @@ export interface CustomerData {
   /** The shared brokers and the customer's own */
   brokers: Broker[];
   accounts: Account[];
+  openOrders: OpenOrder[];
   trades: ClosedTrade[];
 }
 
@@ -138,6 +162,15 @@ export interface ProfileChange {
   email: string;
   /** Needed for a new email, because it is what they sign in with */
   currentPassword?: string;
+}
+
+/** For an account on Exness's own platform. A key that was entered before is replaced. */
+export interface NewApiKey {
+  accountNumber: string;
+  /** The half that names the key, e.g. exnsk-... */
+  apiKeyId: string;
+  /** The half that signs. The server keeps it encrypted and never sends it back. */
+  privateKey: string;
 }
 
 export interface NewBroker {
@@ -155,7 +188,7 @@ export interface CustomerSummary extends CustomerProfile {
   status: 'active' | 'suspended';
   notes: string | null;
   planIds: string[];
-  accounts: (Pick<Account, 'id' | 'accountNumber' | 'label' | 'mode' | 'balance'> & {
+  accounts: (Pick<Account, 'id' | 'accountNumber' | 'label' | 'mode' | 'currency' | 'balance'> & {
     brokerName: string;
   })[];
 }

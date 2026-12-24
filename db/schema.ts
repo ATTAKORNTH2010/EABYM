@@ -48,8 +48,8 @@ const indicatorList = () => json().$type<IndicatorConfig[]>();
 export const userRole = pgEnum('user_role', ['admin', 'customer']);
 export const customerStatus = pgEnum('customer_status', ['active', 'suspended']);
 export const accountMode = pgEnum('account_mode', ['real', 'demo']);
-export const accountCurrency = pgEnum('account_currency', ['USD', 'USC']);
-export const tradingPlatform = pgEnum('trading_platform', ['MT5', 'MT4', 'cTrader']);
+/** 'API' is Exness's own platform, read through the Exness Trader API: see server/exness.ts */
+export const tradingPlatform = pgEnum('trading_platform', ['MT5', 'MT4', 'cTrader', 'API']);
 export const brokerAccountType = pgEnum('broker_account_type', [
   'Raw Spread',
   'Standard',
@@ -83,7 +83,14 @@ export const eaCommandType = pgEnum('ea_command_type', [
 export const eaCommandStatus = pgEnum('ea_command_status', ['pending', 'done', 'failed']);
 export const logLevel = pgEnum('log_level', ['info', 'signal', 'exec', 'warn']);
 export const orderSide = pgEnum('order_side', ['BUY', 'SELL']);
-export const closeReason = pgEnum('close_reason', ['TP', 'SL', 'Trailing', 'Manual', 'Signal']);
+export const closeReason = pgEnum('close_reason', [
+  'TP',
+  'SL',
+  'Trailing',
+  'Manual',
+  'Signal',
+  'Stop Out',
+]);
 export const notificationCategory = pgEnum('notification_category', [
   'trade',
   'risk',
@@ -341,7 +348,7 @@ export const brokers = pgTable(
   ]
 );
 
-/** Balances are as last reported by MT4/MT5. Equity, free margin and margin level are calculated. */
+/** Balances are as last reported by the broker. Free margin and margin level are calculated. */
 export const tradingAccounts = pgTable(
   'trading_accounts',
   {
@@ -357,8 +364,13 @@ export const tradingAccounts = pgTable(
     accountNumber: text().notNull(),
     label: text().notNull(),
     mode: accountMode().notNull(),
-    currency: accountCurrency().notNull().default('USD'),
+    currency: text().notNull().default('USD'),
+    /** The broker's own words, e.g. Standard. Empty if it does not report them. */
+    accountType: text(),
+    leverage: text(),
     balance: money().notNull().default(0),
+    /** Empty if the broker does not report it: then it is calculated from the open orders */
+    equity: money(),
     credit: money().notNull().default(0),
     marginUsed: money().notNull().default(0),
     dailyStartEquity: money().notNull().default(0),
@@ -369,8 +381,9 @@ export const tradingAccounts = pgTable(
   },
   (t) => [
     index('trading_accounts_customer_idx').on(t.customerId),
-    // One MT4/MT5 account belongs to one customer
+    // One account at a broker belongs to one customer
     unique('trading_accounts_number_unique').on(t.brokerId, t.accountNumber, t.mode),
+    check('trading_accounts_currency_code', sql`${t.currency} ~ '^[A-Z]{3}$'`),
   ]
 );
 
@@ -380,13 +393,19 @@ export const brokerConnections = pgTable(
     tradingAccountId: uuid()
       .primaryKey()
       .references(() => tradingAccounts.id),
-    // MT4/MT5 password, AES-256-GCM. The key is kept in Vercel, never here.
+    /** The public half of an API key, which names it. Empty for MT4/MT5. */
+    apiKeyId: text(),
+    // The private half of the API key, or the MT4/MT5 password, encrypted by server/secrets.ts
     passwordCiphertext: bytea(),
     passwordIv: bytea(),
     passwordTag: bytea(),
     passwordKeyVersion: smallint(),
     passwordSavedAt: moment(),
+    /** The host at Exness that serves this account. Looked up again when it is empty. */
+    accessPoint: text(),
     status: connectionStatus().notNull().default('disconnected'),
+    /** Why the last attempt to read the account failed, as shown on screen */
+    problem: text(),
     latencyMs: integer(),
     vpsRegion: text(),
     lastHeartbeatAt: moment(),
@@ -395,6 +414,10 @@ export const brokerConnections = pgTable(
     check(
       'broker_connections_password_is_encrypted',
       sql`num_nulls(${t.passwordCiphertext}, ${t.passwordIv}, ${t.passwordTag}, ${t.passwordKeyVersion}, ${t.passwordSavedAt}) in (0, 5) and coalesce(octet_length(${t.passwordIv}) = 12 and octet_length(${t.passwordTag}) = 16, true)`
+    ),
+    check(
+      'broker_connections_api_key_is_whole',
+      sql`${t.apiKeyId} is null or ${t.passwordCiphertext} is not null`
     ),
   ]
 );
@@ -505,7 +528,7 @@ export const engineLogs = pgTable(
   (t) => [index('engine_logs_account_idx').on(t.tradingAccountId, t.loggedAt)]
 );
 
-// ---------------------------------------------------------------- Trades, as reported by MT4/MT5
+// ---------------------------------------------------------------- Trades, as reported by the broker
 
 const orderColumns = () => ({
   tradingAccountId: uuid()
@@ -524,7 +547,7 @@ const orderColumns = () => ({
   /** Before swap and commission */
   profit: money().notNull(),
   openedAt: moment().notNull(),
-  /** A copy of the name at the time; empty for orders opened by hand in MT4/MT5 */
+  /** A copy of the name at the time; empty for orders opened by hand at the broker */
   planName: text(),
   /** The HASH of the config the EA ran when it opened the order */
   configHash: text(),
@@ -532,7 +555,13 @@ const orderColumns = () => ({
 
 export const openPositions = pgTable(
   'open_positions',
-  { id: id(), ...orderColumns(), currentPrice: price() },
+  {
+    id: id(),
+    ...orderColumns(),
+    /** Before swap and commission. Empty if there is no price to work it out with. */
+    profit: money(),
+    currentPrice: price(),
+  },
   (t) => [unique('open_positions_ticket_unique').on(t.tradingAccountId, t.ticket)]
 );
 
@@ -541,6 +570,10 @@ export const closedTrades = pgTable(
   {
     id: id(),
     ...orderColumns(),
+    /** Exness's number for this closing. Empty in the sample data. */
+    dealId: text(),
+    /** Empty if the order was opened before the history the broker keeps */
+    openedAt: moment(),
     closePrice: price(),
     closedAt: moment().notNull(),
     closeReason: closeReason().notNull(),
@@ -551,7 +584,7 @@ export const closedTrades = pgTable(
   },
   (t) => [
     // An order closed in parts has several rows with one ticket
-    unique('closed_trades_ticket_unique').on(t.tradingAccountId, t.ticket, t.closedAt),
+    unique('closed_trades_deal_unique').on(t.tradingAccountId, t.dealId),
     index('closed_trades_closed_idx').on(t.tradingAccountId, t.closedAt),
   ]
 );

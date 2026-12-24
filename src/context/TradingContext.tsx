@@ -7,6 +7,7 @@ import type {
   Broker,
   CustomerData,
   CustomerSummary,
+  NewApiKey,
   NewBroker,
   NewCustomer,
   NewPassword,
@@ -42,6 +43,11 @@ interface TradingContextValue {
   updateUser: (change: ProfileChange) => Promise<boolean>;
   switchAccountBroker: (broker: Broker) => Promise<boolean>;
   addBrokerConnection: (broker: NewBroker) => Promise<boolean>;
+  /** Says why it was refused, or nothing if it worked */
+  connectExness: (key: NewApiKey) => Promise<string | null>;
+  /** Also happens by itself, every minute that the account is on screen */
+  refreshAccount: (account: Account) => void;
+  disconnectExness: (account: Account) => Promise<boolean>;
 
   // Admin
   isAdminPreviewingCustomer: boolean;
@@ -159,12 +165,12 @@ export const TradingProvider: React.FC<{
 
   const showAdmin = (admin: AdminData) => setSession((now) => now && { ...now, admin });
   /** Customers can change their own name and email, so this is also who is signed in */
-  const showCustomer = (customer: CustomerData) => {
+  const showCustomer = useCallback((customer: CustomerData) => {
     const { fullName, displayName, email } = customer.profile;
     setSession(
       (now) => now && { user: now.user && { ...now.user, fullName, displayName, email }, customer }
     );
-  };
+  }, []);
 
   // ---------------------------------------------------------------- Sign-in
 
@@ -277,6 +283,61 @@ export const TradingProvider: React.FC<{
   const addBrokerConnection = (broker: NewBroker) =>
     changeMine('POST', 'me/brokers', broker, `เพิ่มโบรกเกอร์ ${broker.name} แล้ว`);
 
+  // ---------------------------------------------------------------- Accounts at Exness
+
+  const connectExness = async (key: NewApiKey): Promise<string | null> => {
+    try {
+      const saved = await send<CustomerData>('POST', 'me/exness-accounts', key);
+      const accountNumber = key.accountNumber.trim();
+      showCustomer(saved);
+      setActiveAccountId(
+        saved.accounts.find((account) => account.accountNumber === accountNumber)?.id ?? null
+      );
+      pushToast({ type: 'success', title: `เชื่อมบัญชี #${accountNumber} แล้ว` });
+      return null;
+    } catch (error) {
+      return reasonOf(error);
+    }
+  };
+
+  const refreshAccount = ({ id }: Account) =>
+    void attempt(async () =>
+      showCustomer(await send<CustomerData>('POST', `me/accounts/${id}/refresh`))
+    );
+
+  const disconnectExness = ({ id, accountNumber }: Account) =>
+    changeMine(
+      'DELETE',
+      `me/accounts/${id}/api-key`,
+      undefined,
+      `เลิกเชื่อมต่อบัญชี #${accountNumber} แล้ว`
+    );
+
+  // Not for an Admin, who only looks, nor after the key was refused: asking again changes nothing
+  const activeBroker = customer?.brokers.find(({ id }) => id === activeAccount?.brokerId);
+  const followedId =
+    !admin && activeBroker?.platform === 'API' && activeAccount?.connection !== 'disconnected'
+      ? activeAccount?.id
+      : undefined;
+  useEffect(() => {
+    if (!followedId) return;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      // Without a message if it fails: the page shows from when the data is
+      callApi<CustomerData>('POST', `me/accounts/${followedId}/refresh`).then(
+        showCustomer,
+        reasonOf
+      );
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [followedId, showCustomer, reasonOf]);
+
   // ---------------------------------------------------------------- Admin: customers
 
   const previewAsCustomer = (target: CustomerSummary) => {
@@ -386,6 +447,9 @@ export const TradingProvider: React.FC<{
     updateUser,
     switchAccountBroker,
     addBrokerConnection,
+    connectExness,
+    refreshAccount,
+    disconnectExness,
     isAdminPreviewingCustomer,
     setActiveCustomerId,
     previewAsCustomer,

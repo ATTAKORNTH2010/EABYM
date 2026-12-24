@@ -46,7 +46,8 @@ export interface BrokerConnection {
   id: string;
   name: SupportedBrokerName | string;
   shortCode: string;
-  platform: 'MT5' | 'MT4' | 'cTrader';
+  /** 'API' is Exness's own platform, which the server reads directly */
+  platform: 'MT5' | 'MT4' | 'cTrader' | 'API';
   server: string;
   accountType: 'Raw Spread' | 'Standard' | 'Pro' | 'Zero';
   leverage: string;
@@ -64,7 +65,8 @@ export interface TradingAccount {
   accountNumber: string;
   label: string;
   mode: AccountMode;
-  currency: 'USD' | 'USC';
+  /** 'USD', 'USC' for cents, or another code of three letters */
+  currency: string;
   brokerId: string;
   balance: number;
   credit: number;
@@ -101,7 +103,7 @@ export interface TradeRecord {
   closeTime: string;
   duration: string;
   planName: string;
-  closeReason: 'TP' | 'SL' | 'Trailing' | 'Manual' | 'Signal';
+  closeReason: 'TP' | 'SL' | 'Trailing' | 'Manual' | 'Signal' | 'Stop Out';
 }
 
 export interface IndicatorParam {

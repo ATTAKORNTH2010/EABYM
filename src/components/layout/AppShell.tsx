@@ -23,7 +23,7 @@ import type * as Sample from '../../sample';
 import type { SessionUser } from '../../types/api';
 import type { NavTab } from '../../types/trading';
 import { ChangePasswordModal } from '../auth/ChangePassword';
-import { AccountModeBadge } from '../common/StatusBadge';
+import { AccountModeBadge, formatMoney } from '../common/StatusBadge';
 
 interface NavItem {
   id: NavTab;
@@ -321,7 +321,7 @@ export const AppShell: React.FC<{
                                     </p>
                                   </div>
                                   <span className="font-mono-num text-xs font-semibold">
-                                    ${acc.balance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                    {formatMoney(acc.balance, false, acc.currency)}
                                   </span>
                                 </button>
                               );

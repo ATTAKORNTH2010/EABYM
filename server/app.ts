@@ -11,6 +11,12 @@ import {
   StatusChange,
 } from './customers.js';
 import { adminData, customerData } from './data.js';
+import {
+  ApiKey,
+  connectAccount,
+  disconnectAccount,
+  refreshAccount,
+} from './exness-accounts.js';
 import { readJson, Refusal, toRefusal } from './http.js';
 import { archivePlan, Plan, savePlan } from './plans.js';
 import {
@@ -122,6 +128,18 @@ export const routes = [
   }),
   customer('POST /api/me/brokers', OwnBroker, async ({ db, user, body }) => {
     await addBroker(db, user, body);
+    return customerData(db, user.id);
+  }),
+  customer('POST /api/me/exness-accounts', ApiKey, async ({ db, user, body }) => {
+    await connectAccount(db, user, body);
+    return customerData(db, user.id);
+  }),
+  customer('POST /api/me/accounts/:account/refresh', null, async ({ db, user, ids }) => {
+    await refreshAccount(db, user, ids.account);
+    return customerData(db, user.id);
+  }),
+  customer('DELETE /api/me/accounts/:account/api-key', null, async ({ db, user, ids }) => {
+    await disconnectAccount(db, user, ids.account);
     return customerData(db, user.id);
   }),
 ];
