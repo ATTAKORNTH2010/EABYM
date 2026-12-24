@@ -58,6 +58,7 @@
 
 | บนหน้าจอ | ที่เก็บ |
 |---|---|
+| Plan ที่สมัครไว้ | `customer_plan_grants` และรุ่นล่าสุดของแต่ละ Plan ใน `master_plan_versions` |
 | ชื่อ, อีเมล | `users` |
 | เบอร์โทร, แพ็กเกจ, วันหมดอายุ, โซนเวลา | `customers`, `package_tiers` |
 | รายชื่อโบรกเกอร์, ประเภทบัญชี, Leverage, Spread, Commission | `brokers` |

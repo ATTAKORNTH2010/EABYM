@@ -21,8 +21,9 @@ import { useTrading } from '../../context/TradingContext';
 import { formatDay, formatDuration, formatMoment, formatTimezone } from '../../format';
 import type { Account, Broker, CustomerData } from '../../types/api';
 import { AccountModeBadge, formatMoney } from '../common/StatusBadge';
+import { GrantedPlans } from './GrantedPlans';
 
-type ProfileSection = 'all' | 'user' | 'broker' | 'account' | 'trading';
+type ProfileSection = 'all' | 'plan' | 'user' | 'broker' | 'account' | 'trading';
 
 /** In place of the plan's name */
 const OPENED_BY_HAND = 'เปิดออเดอร์เอง';
@@ -138,19 +139,20 @@ export const ProfileView: React.FC<{
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Header + Section Filter Pills */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h1 className="text-lg font-bold text-slate-900 sm:text-xl dark:text-white">
             โปรไฟล์ บัญชี และข้อมูลการเทรด
           </h1>
           <p className="text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-            จัดการข้อมูลผู้ใช้ โบรกเกอร์ บัญชีเทรด และตรวจสอบสถิติผลการเทรดย้อนหลัง
+            Plan ที่สมัครไว้ ข้อมูลผู้ใช้ โบรกเกอร์ บัญชีเทรด และสถิติผลการเทรดย้อนหลัง
           </p>
         </div>
 
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
           {[
             { id: 'all' as const, label: 'ทั้งหมด' },
+            { id: 'plan' as const, label: 'Plan' },
             { id: 'user' as const, label: 'ข้อมูลผู้ใช้' },
             { id: 'broker' as const, label: 'โบรกเกอร์' },
             { id: 'account' as const, label: 'ข้อมูลบัญชี' },
@@ -171,6 +173,8 @@ export const ProfileView: React.FC<{
           ))}
         </div>
       </div>
+
+      {showSection('plan') && <GrantedPlans profile={profile} plans={plans} />}
 
       {/* Top Grid: User Info + Broker Info */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
@@ -266,33 +270,11 @@ export const ProfileView: React.FC<{
                 Telegram: {profile.telegramHandle ?? 'ยังไม่ระบุ'}
               </span>
             </div>
-
-            <div className="mt-3 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-              <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                สิทธิ์ Master Plan จาก Admin ({plans.length} แผน)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {plans.length > 0 ? (
-                  plans.map((p) => (
-                    <span
-                      key={p.id}
-                      className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
-                    >
-                      {p.name}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-[11px] text-amber-500">
-                    ยังไม่มีสิทธิ์ Plan — กรุณาติดต่อ Admin
-                  </span>
-                )}
-              </div>
-            </div>
           </section>
         )}
 
         {/* In place of sections 2 to 4 until there is a trading account */}
-        {!activeAccount && sectionFilter !== 'user' && (
+        {!activeAccount && sectionFilter !== 'plan' && sectionFilter !== 'user' && (
           <section className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.06] p-4 sm:p-5 lg:col-span-7">
             <div className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-amber-500" />

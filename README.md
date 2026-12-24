@@ -11,7 +11,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
 - **Login with Automatic Role Detection**
   - Detects `Admin` vs `Customer` automatically on sign-in
   - `Admin`: routes to Admin Register & Customer Plan Entitlement Console
-  - `Customer`: routes to EA Control Dashboard with strict data isolation and only Admin-granted Plans
+  - `Customer`: routes to their Profile, which opens with the Plans an Admin granted, with strict data isolation
 - **Admin-Only Register & Plan Permissions**
   - Register new customers with a one-time temporary password and per-customer Master Plan entitlements. Customers add their own broker and trading account on the Dashboard, which does not run on real data yet
   - There is no self sign-up. The first Admin is created with `npm run admin:create`
@@ -29,7 +29,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - Tune Core Indicator parameters and toggle Add-on filter Indicators + Risk Guard (Auto % Risk / Fixed Lot, Max Daily Loss, minimum R:R, max trades per day, flat-by time, News & Session Filter)
   - Save the tuned Indicators and Risk Guard as a named Personal Plan, switch between Personal Plans, or reset to the Master Plan values at any time
 - **Profile & Notifications**
-  - User Profile, Broker & VPS connection test, Account metrics, Trading summary & order history
+  - Granted Plans, User Profile, Broker & VPS connection test, Account metrics, Trading summary & order history
   - Categorized Notification feed + Push/LINE/Telegram/Email channels & threshold rules
 
 ## Scripts

@@ -70,6 +70,25 @@ const plan = {
   cockpit: masterPlanVersions.cockpit,
 };
 
+/** What a customer reads about a plan */
+const grantedPlan = {
+  id: plan.id,
+  name: plan.name,
+  subtitle: plan.subtitle,
+  masterName: plan.masterName,
+  version: plan.version,
+  riskLevel: plan.riskLevel,
+  symbols: plan.symbols,
+  timeframe: plan.timeframe,
+  style: plan.style,
+  monthlyReturnRange: plan.monthlyReturnRange,
+  minCapitalUsd: plan.minCapitalUsd,
+  description: plan.description,
+  defaultRiskPercent: plan.defaultRiskPercent,
+  defaultMaxOrders: plan.defaultMaxOrders,
+  indicators: plan.indicators,
+};
+
 /** Each plan's highest revision, with the plan */
 export const isLive = sql`${masterPlanVersions.revision} = (
   select max(newest.revision) from ${masterPlanVersions} newest
@@ -155,7 +174,7 @@ export function customerData(db: Database, customerId: string): Promise<Customer
     if (!person) throw choiceIsGone();
 
     const plans = await tx
-      .select({ id: plan.id, name: plan.name })
+      .select(grantedPlan)
       .from(customerPlanGrants)
       .innerJoin(masterPlans, eq(masterPlans.id, customerPlanGrants.masterPlanId))
       .innerJoin(masterPlanVersions, and(eq(plan.id, masterPlans.id), isLive))
@@ -209,7 +228,12 @@ export function customerData(db: Database, customerId: string): Promise<Customer
 
     return {
       profile: person,
-      plans,
+      plans: plans.map((row) => ({
+        ...row,
+        indicators: row.indicators
+          .filter((indicator) => indicator.enabled)
+          .map(({ id, name }) => ({ id, name })),
+      })),
       brokers: await tx
         .select(broker)
         .from(brokers)

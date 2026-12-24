@@ -16,6 +16,7 @@ import { riskGuardOfPlan } from '../src/data/riskGuard.js';
 import type {
   AdminData,
   CustomerData,
+  CustomerPlan,
   NewCustomer,
   NewPassword,
   PlanInput,
@@ -734,6 +735,52 @@ test('a customer gets their own data and nothing else', async () => {
 
   // The Admin's "ดูมุมมองลูกค้า" shows the same
   assert.deepEqual(await admin.ask('GET', `/api/admin/customers/${id}/profile`), data);
+});
+
+test('a customer sees the plans they were granted, as they are now', async () => {
+  const { browser: admin, session } = await signedIn(ADMIN);
+  const gold = planCalled(session.admin!, 'Gold');
+  const steady = planCalled(session.admin!, 'Steady');
+  // Nothing more than this: no settings, and nothing about other customers
+  const shown = (plan: MasterPlan): CustomerPlan => ({
+    id: plan.id,
+    name: plan.name,
+    subtitle: plan.subtitle,
+    masterName: plan.masterName,
+    version: plan.version,
+    riskLevel: plan.riskLevel,
+    symbols: plan.symbols,
+    timeframe: plan.timeframe,
+    style: plan.style,
+    monthlyReturnRange: plan.monthlyReturnRange,
+    minCapitalUsd: plan.minCapitalUsd,
+    description: plan.description,
+    defaultRiskPercent: plan.defaultRiskPercent,
+    defaultMaxOrders: plan.defaultMaxOrders,
+    indicators: plan.indicators.filter((i) => i.enabled).map(({ id, name }) => ({ id, name })),
+  });
+  assert.ok(steady.indicators.some((i) => !i.enabled)); // or this would not show what is left out
+
+  const { browser, id } = await registered(admin, { planIds: [steady.id] });
+  const entered = await browser.ask<Session>('POST', '/api/password', {
+    newPassword: 'รหัสใหม่ของฉัน',
+  });
+  assert.deepEqual(entered.customer?.plans, [shown(steady)]);
+
+  const plansNow = async () => (await browser.session()).customer?.plans;
+  await admin.ask('PUT', `/api/admin/customers/${id}/plans/${gold.id}`);
+  assert.deepEqual(await plansNow(), [shown(steady), shown(gold)]); // in the order they came
+
+  const changed = { ...asInput(steady), name: 'Steady รุ่นใหม่', version: 'v9.9', symbols: ['XAUUSD'] };
+  const saved = await admin.ask<SavedPlan>('PUT', `/api/admin/plans/${steady.id}`, changed);
+  assert.deepEqual(await plansNow(), [shown(planCalled(saved.admin, 'Steady')), shown(gold)]);
+  assert.equal((await plansNow())?.[0].version, 'v9.9');
+  await admin.ask('PUT', `/api/admin/plans/${steady.id}`, asInput(steady));
+
+  await admin.ask('DELETE', `/api/admin/customers/${id}/plans/${steady.id}`);
+  assert.deepEqual(await plansNow(), [shown(gold)]);
+  await admin.ask('DELETE', `/api/admin/customers/${id}/plans/${gold.id}`);
+  assert.deepEqual(await plansNow(), []);
 });
 
 test('a customer cannot reach another customer through the API', async () => {

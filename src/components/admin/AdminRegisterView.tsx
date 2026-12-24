@@ -143,7 +143,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               ระบบลงทะเบียนลูกค้า (Admin Register)
             </h1>
             <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-              สร้างบัญชีลูกค้าใหม่ และกำหนดสิทธิ์ Plan เฉพาะราย — หน้า Technical ของลูกค้าจะแสดงเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
+              สร้างบัญชีลูกค้าใหม่ และกำหนดสิทธิ์ Plan เฉพาะราย — ลูกค้าเข้าสู่ระบบแล้วจะเห็นเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
             </p>
           </div>
 
@@ -466,7 +466,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
 
             {selectedPlanIds.length === 0 && (
               <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
-                หมายเหตุ: หากไม่เลือก Plan ลูกค้าจะยังไม่เห็นแผนใด ๆ ในหน้า Technical จนกว่า Admin จะมาเปิดสิทธิ์ให้ภายหลัง
+                หมายเหตุ: หากไม่เลือก Plan ลูกค้าจะยังไม่เห็นแผนใด ๆ จนกว่า Admin จะมาเปิดสิทธิ์ให้ภายหลัง
               </p>
             )}
 
