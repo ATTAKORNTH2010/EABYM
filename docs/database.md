@@ -1,6 +1,6 @@
 # ฐานข้อมูล
 
-ข้อมูลของ EABYM อยู่ใน Neon Postgres (สิงคโปร์) 20 ตาราง โครงสร้างทั้งหมดอยู่ใน [db/schema.ts](../db/schema.ts)
+ข้อมูลของ EABYM อยู่ใน Neon Postgres (สิงคโปร์) 21 ตาราง โครงสร้างทั้งหมดอยู่ใน [db/schema.ts](../db/schema.ts)
 
 > หน้า Login, โปรไฟล์ & บัญชี, Admin Register และ Setup Plan Cockpit ใช้ข้อมูลจริงผ่าน API แล้ว ดู [api.md](api.md) ส่วนภาพรวมพอร์ต, Technical & Plan และการแจ้งเตือนยังใช้ข้อมูลตัวอย่างและซ่อนอยู่ใน Production
 
@@ -14,6 +14,7 @@
 | แยก Admin กับลูกค้า | `users.role` |
 | บัญชีถูกระงับ | `customers.status` |
 | การเข้าสู่ระบบที่ยังใช้อยู่ | `sessions` |
+| แบบฟอร์มสมัครสมาชิก | `sign_ups` จนกว่า Admin จะตอบ |
 
 ### แถบเมนู
 
@@ -73,6 +74,7 @@
 
 | บนหน้าจอ | ที่เก็บ |
 |---|---|
+| คำขอสมัครรออนุมัติ | `sign_ups` อนุมัติแล้วย้ายไป `users` และ `customers` ปฏิเสธแล้วลบ |
 | ข้อมูลลูกค้าและแพ็กเกจ | `users`, `customers` |
 | สิทธิ์ Plan | `customer_plan_grants` |
 | Plan ที่ติ๊กให้ตามแพ็กเกจ | `package_tier_plans` |

@@ -69,6 +69,16 @@ const REGISTER: NavItem = {
   icon: UserPlus,
 };
 
+const SignUpCount: React.FC<{ count: number; className: string }> = ({ count, className }) =>
+  count > 0 && (
+    <span
+      title={`คำขอสมัครรออนุมัติ ${count}`}
+      className={`rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white ${className}`}
+    >
+      {count}
+    </span>
+  );
+
 export const AppShell: React.FC<{
   user: SessionUser;
   /** The screens that still run on sample data. Nothing in Production. */
@@ -101,6 +111,7 @@ export const AppShell: React.FC<{
   }, [activeTab]);
 
   const customers = session?.admin?.customers ?? [];
+  const signUpCount = session?.admin?.signUps.length ?? 0;
   const activeBroker = customer?.brokers.find((b) => b.id === activeAccount?.brokerId);
 
   const isAdmin = role === 'admin';
@@ -181,10 +192,17 @@ export const AppShell: React.FC<{
                 {sample && item.id === 'notifications' && (
                   <sample.UnreadCount className="absolute top-2 right-2 text-[10px] xl:static xl:ml-auto" />
                 )}
-                {isAdminItem && (
-                  <span className="hidden rounded bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-bold text-indigo-500 xl:ml-auto xl:inline">
-                    ONLY
-                  </span>
+                {item.id === 'admin' && signUpCount > 0 ? (
+                  <SignUpCount
+                    count={signUpCount}
+                    className="absolute top-2 right-2 xl:static xl:ml-auto"
+                  />
+                ) : (
+                  isAdminItem && (
+                    <span className="hidden rounded bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-bold text-indigo-500 xl:ml-auto xl:inline">
+                      ONLY
+                    </span>
+                  )
                 )}
               </button>
             );
@@ -464,6 +482,9 @@ export const AppShell: React.FC<{
                     <Icon className="h-[18px] w-[18px]" />
                     {sample && item.id === 'notifications' && (
                       <sample.UnreadCount className="absolute -top-0.5 right-1.5 text-[9px]" />
+                    )}
+                    {item.id === 'admin' && (
+                      <SignUpCount count={signUpCount} className="absolute -top-0.5 right-1.5" />
                     )}
                   </div>
                   <span className="text-[10px] font-medium">{item.shortLabel}</span>

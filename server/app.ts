@@ -10,7 +10,7 @@ import {
   setStatus,
   StatusChange,
 } from './customers.js';
-import { adminData, customerData } from './data.js';
+import { adminData, customerData, signUpChoices } from './data.js';
 import {
   ApiKey,
   connectAccount,
@@ -29,6 +29,7 @@ import {
 } from './profile.js';
 import { endSession, findUser } from './sessions.js';
 import { changePassword, PasswordChange, signIn, SignIn } from './sign-in.js';
+import { ApprovalForm, approve, signUp, SignUpForm, turnDown } from './sign-ups.js';
 
 /** 'signed in' includes people who still have to replace a temporary password */
 type Access = 'anyone' | 'signed in' | 'admin' | 'customer';
@@ -78,10 +79,23 @@ export const routes = [
     await endSession(db, request, headers);
     return sessionOf(db, null);
   }),
+  anyone('GET /api/sign-up', null, ({ db }) => signUpChoices(db)),
+  anyone('POST /api/sign-up', SignUpForm, async ({ db, body }) => {
+    await signUp(db, body);
+    return {};
+  }),
   signedIn('POST /api/password', PasswordChange, async ({ db, user, body, headers }) =>
     sessionOf(db, await changePassword(db, user, body, headers))
   ),
 
+  admin('POST /api/admin/sign-ups/:signUp/approval', ApprovalForm, async ({ db, user, ids, body }) => {
+    await approve(db, user.id, ids.signUp, body);
+    return adminData(db);
+  }),
+  admin('DELETE /api/admin/sign-ups/:signUp', null, async ({ db, ids }) => {
+    await turnDown(db, ids.signUp);
+    return adminData(db);
+  }),
   admin('POST /api/admin/customers', Registration, async ({ db, user, body }) => {
     const registered = await register(db, user.id, body);
     return { admin: await adminData(db), ...registered } satisfies NewPassword;

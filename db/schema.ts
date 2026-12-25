@@ -1,5 +1,5 @@
 /**
- * The 20 tables behind the app. docs/database.md says which screen uses which table.
+ * The 21 tables behind the app. docs/database.md says which screen uses which table.
  * What a customer may read or change is set in migrations/0002_customer_access.sql.
  *
  * After a change here: npm run db:generate, then npm run db:test.
@@ -207,6 +207,34 @@ export const customers = pgTable(
     notes: text(),
   },
   (t) => [index('customers_package_tier_idx').on(t.packageTierCode)]
+);
+
+/**
+ * People who asked for an account themselves. Until an Admin approves they are not in users, so
+ * they cannot sign in and no rule about customers has to look out for them. Either answer removes
+ * the row.
+ */
+export const signUps = pgTable(
+  'sign_ups',
+  {
+    id: id(),
+    fullName: text().notNull(),
+    email: text().notNull(),
+    phone: text(),
+    lineHandle: text(),
+    telegramHandle: text(),
+    /** The package they asked for. The Admin decides. */
+    packageTierCode: text()
+      .notNull()
+      .references(() => packageTiers.code),
+    /** Of the password they chose, which becomes that of their account */
+    passwordHash: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('sign_ups_email_unique').on(sql`lower(${t.email})`),
+    check('sign_ups_password_is_hashed', sql`${t.passwordHash} like '$scrypt$%'`),
+  ]
 );
 
 // ---------------------------------------------------------------- Plans

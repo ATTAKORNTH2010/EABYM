@@ -16,10 +16,17 @@ const password = z.string().trim().min(1).max(200);
 
 export const SignIn = z.object({ account: z.string().trim().min(1).max(254), password });
 
+/** One that people choose themselves */
+export const chosenPassword = z
+  .string()
+  .trim()
+  .min(10, 'รหัสผ่านใหม่ต้องมีอย่างน้อย 10 ตัวอักษร')
+  .max(200);
+
 export const PasswordChange = z.object({
   /** Not asked for after signing in with a temporary password */
   currentPassword: password.optional(),
-  newPassword: z.string().trim().min(10, 'รหัสผ่านใหม่ต้องมีอย่างน้อย 10 ตัวอักษร').max(200),
+  newPassword: chosenPassword,
 });
 
 /**
@@ -63,9 +70,13 @@ export async function signIn(
       : sql`${users.memberCode} = upper(${account})`,
     given
   );
-  // One answer for a wrong password, a locked account and one that does not exist
+  // One answer for a wrong password, a locked account, one that does not exist and one that still
+  // waits for an Admin's approval
   if (!user) {
-    throw new Refusal(401, `อีเมล/รหัสสมาชิก หรือรหัสผ่านไม่ถูกต้อง ${LOCK_RULE}`);
+    throw new Refusal(
+      401,
+      `อีเมล/รหัสสมาชิก หรือรหัสผ่านไม่ถูกต้อง ${LOCK_RULE} หากสมัครเอง จะเข้าได้เมื่อผู้ดูแลระบบอนุมัติแล้ว`
+    );
   }
   const isSuspended = and(eq(customers.userId, user.id), eq(customers.status, 'suspended'));
   if (await db.$count(customers, isSuspended)) {

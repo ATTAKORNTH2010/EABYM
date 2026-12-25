@@ -32,6 +32,22 @@ export interface Session {
   customer?: CustomerData;
 }
 
+// ---------------------------------------------------------------- Asking for an account
+
+/** What someone without an account fills in. The Admin adds the rest: see Approval. */
+export interface NewSignUp
+  extends Pick<
+    NewCustomer,
+    'fullName' | 'email' | 'phone' | 'tierCode' | 'lineHandle' | 'telegramHandle'
+  > {
+  /** The one they sign in with once an Admin approves */
+  password: string;
+}
+
+export interface SignUpChoices {
+  tiers: Pick<PackageTier, 'code' | 'name'>[];
+}
+
 // ---------------------------------------------------------------- One customer's own screens
 
 export interface CustomerProfile {
@@ -200,7 +216,21 @@ export interface PackageTier {
   planIds: string[];
 }
 
+/** Someone who asked for an account and waits for the Admin's answer */
+export interface SignUp extends Omit<NewSignUp, 'password'> {
+  id: string;
+  sentAt: string;
+}
+
+/** What the Admin decides. The package can be another than the one asked for. */
+export type Approval = Pick<
+  NewCustomer,
+  'tierCode' | 'subscriptionExpiresOn' | 'planIds' | 'notes'
+>;
+
 export interface AdminData {
+  /** Who waits longest comes first */
+  signUps: SignUp[];
   customers: CustomerSummary[];
   plans: MasterPlan[];
   tiers: PackageTier[];
