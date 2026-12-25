@@ -46,9 +46,43 @@ async function freeMemberCode(tx: Transaction): Promise<string> {
 }
 
 /**
- * Without a trading account, which the customer is to add with its broker: no page does that yet.
- * The plans are granted now. Whatever adds the account has to fill in its EA settings (followGrants).
+ * Without a trading account, which customers add themselves on their profile page. The plans are
+ * granted now. Whatever adds the account has to fill in its EA settings (followGrants).
+ * Runs inside changePlans().
  */
+export async function addCustomer(
+  tx: Transaction,
+  adminId: string,
+  input: NewCustomer,
+  password: { passwordHash: string; mustChangePassword: boolean }
+): Promise<string> {
+  await refuseDeleted(tx, input.planIds);
+  const [{ id }] = await tx
+    .insert(users)
+    .values({
+      ...password,
+      memberCode: await freeMemberCode(tx),
+      role: 'customer',
+      email: input.email,
+      fullName: input.fullName,
+      displayName: shortName(input.fullName),
+    })
+    .returning({ id: users.id });
+  await tx.insert(customers).values({
+    userId: id,
+    packageTierCode: input.tierCode,
+    subscriptionExpiresOn: input.subscriptionExpiresOn,
+    phone: input.phone,
+    lineHandle: input.lineHandle,
+    telegramHandle: input.telegramHandle,
+    registeredBy: adminId,
+    notes: input.notes,
+  });
+  await tx.insert(notificationSettings).values({ userId: id });
+  await grant(tx, adminId, id, input.planIds);
+  return id;
+}
+
 export async function register(
   db: Database,
   adminId: string,
@@ -56,34 +90,9 @@ export async function register(
 ): Promise<{ customerId: string; temporaryPassword: string }> {
   const password = temporaryPassword();
   const passwordHash = await hashPassword(password);
-
-  const customerId = await changePlans(db, async (tx) => {
-    await refuseDeleted(tx, input.planIds);
-    const [{ id }] = await tx
-      .insert(users)
-      .values({
-        memberCode: await freeMemberCode(tx),
-        role: 'customer',
-        email: input.email,
-        fullName: input.fullName,
-        displayName: shortName(input.fullName),
-        passwordHash,
-      })
-      .returning({ id: users.id });
-    await tx.insert(customers).values({
-      userId: id,
-      packageTierCode: input.tierCode,
-      subscriptionExpiresOn: input.subscriptionExpiresOn,
-      phone: input.phone,
-      lineHandle: input.lineHandle,
-      telegramHandle: input.telegramHandle,
-      registeredBy: adminId,
-      notes: input.notes,
-    });
-    await tx.insert(notificationSettings).values({ userId: id });
-    await grant(tx, adminId, id, input.planIds);
-    return id;
-  });
+  const customerId = await changePlans(db, (tx) =>
+    addCustomer(tx, adminId, input, { passwordHash, mustChangePassword: true })
+  );
   return { customerId, temporaryPassword: password };
 }
 

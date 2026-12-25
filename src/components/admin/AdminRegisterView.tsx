@@ -15,18 +15,20 @@ import {
 } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { formatDay } from '../../format';
-import type { AdminData, CustomerSummary, NewPassword, PackageTier } from '../../types/api';
+import type { AdminData, CustomerSummary, NewPassword } from '../../types/api';
+import {
+  type CustomerDetails,
+  CustomerFields,
+  ExpiryField,
+  Field,
+  inOneYear,
+  noDetails,
+} from '../common/CustomerFields';
 import { AccountModeBadge, RiskBadge, formatMoney } from '../common/StatusBadge';
-
-/** '2027-12-20' for 20 December 2026 */
-function inOneYear(): string {
-  const day = new Date();
-  day.setFullYear(day.getFullYear() + 1);
-  return day.toLocaleDateString('en-CA');
-}
+import { SignUpRequests } from './SignUpRequests';
 
 export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => {
-  const { customers, plans: allMasterPlans, tiers } = admin;
+  const { signUps, customers, plans: allMasterPlans, tiers } = admin;
   const {
     setActiveTab,
     customer: customerOnScreen,
@@ -39,20 +41,18 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
     isBusy,
   } = useTrading();
 
-  const [mobilePanel, setMobilePanel] = useState<'register' | 'directory'>('register');
+  const [mobilePanel, setMobilePanel] = useState<'register' | 'directory'>(
+    // Whoever follows the count in the navigation wants to see who is waiting
+    signUps.length > 0 ? 'directory' : 'register'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   /** After registering a customer or resetting a password: the only time it can be read */
   const [newPassword, setNewPassword] = useState<NewPassword | null>(null);
   const [resetConfirmId, setResetConfirmId] = useState<string | null>(null);
 
   // Registration Form State
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [tierCode, setTierCode] = useState(tiers[0].code);
+  const [details, setDetails] = useState(() => noDetails(tiers[0].code));
   const [subscriptionExpiresOn, setSubscriptionExpiresOn] = useState(inOneYear);
-  const [lineHandle, setLineHandle] = useState('');
-  const [telegramHandle, setTelegramHandle] = useState('');
   const [selectedPlanIds, setSelectedPlanIds] = useState<string[]>(tiers[0].planIds);
   const [notes, setNotes] = useState('');
 
@@ -68,9 +68,10 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
     );
   }, [customers, searchQuery]);
 
-  const handleTierChange = (next: PackageTier) => {
-    setTierCode(next.code);
-    if (next.planIds.length > 0) setSelectedPlanIds(next.planIds);
+  const handleDetails = (change: Partial<CustomerDetails>) => {
+    setDetails((now) => ({ ...now, ...change }));
+    const tier = tiers.find(({ code }) => code === change.tierCode);
+    if (tier && tier.planIds.length > 0) setSelectedPlanIds(tier.planIds);
   };
 
   const toggleFormPlan = (planId: string) => {
@@ -82,13 +83,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const registered = await registerCustomer({
-      fullName,
-      email,
-      phone,
-      tierCode,
+      ...details,
       subscriptionExpiresOn,
-      lineHandle,
-      telegramHandle,
       // Without plans that were deleted while the form was open
       planIds: selectedPlanIds.filter((id) => allMasterPlans.some((plan) => plan.id === id)),
       notes,
@@ -96,11 +92,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
     if (!registered) return;
 
     setNewPassword(registered);
-    setFullName('');
-    setEmail('');
-    setPhone('');
-    setLineHandle('');
-    setTelegramHandle('');
+    setDetails((now) => noDetails(now.tierCode));
     setNotes('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -143,7 +135,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               ระบบลงทะเบียนลูกค้า (Admin Register)
             </h1>
             <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-              สร้างบัญชีลูกค้าใหม่ และกำหนดสิทธิ์ Plan เฉพาะราย — ลูกค้าเข้าสู่ระบบแล้วจะเห็นเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
+              สร้างบัญชีลูกค้าใหม่หรืออนุมัติคนที่สมัครเอง และกำหนดสิทธิ์ Plan เฉพาะราย — ลูกค้าเข้าสู่ระบบแล้วจะเห็นเฉพาะ Plan ที่ Admin อนุมัติเท่านั้น
             </p>
           </div>
 
@@ -245,6 +237,11 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
           }`}
         >
           รายชื่อลูกค้า & สิทธิ์ ({customers.length})
+          {signUps.length > 0 && (
+            <span className="ml-1.5 inline-block rounded-full bg-amber-500 px-1.5 text-[10px] font-bold whitespace-nowrap text-white">
+              รออนุมัติ {signUps.length}
+            </span>
+          )}
         </button>
       </div>
 
@@ -275,119 +272,14 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               1. ข้อมูลลูกค้า & แพ็กเกจ
             </p>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  ชื่อ-นามสกุล <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="เช่น ธนพล วัฒนากูล"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  อีเมล (ใช้เข้าสู่ระบบ) <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  maxLength={254}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="customer@example.com"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  เบอร์โทรศัพท์
-                </label>
-                <input
-                  type="tel"
-                  maxLength={40}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="089-xxx-xxxx"
-                  className="font-mono-num mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  วันหมดอายุสิทธิ์{' '}
-                  {subscriptionExpiresOn && (
-                    <span className="text-slate-400">({formatDay(subscriptionExpiresOn)})</span>
-                  )}
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={subscriptionExpiresOn}
-                  onChange={(e) => setSubscriptionExpiresOn(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Package Tier Preset */}
-            <div>
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                ระดับแพ็กเกจ (กดเพื่อโหลดชุดสิทธิ์ Plan แนะนำ)
-              </label>
-              <div className="mt-1.5 grid grid-cols-3 gap-2">
-                {tiers.map((t) => (
-                  <button
-                    key={t.code}
-                    type="button"
-                    onClick={() => handleTierChange(t)}
-                    className={`rounded-xl border px-2 py-2 text-center text-xs font-semibold transition ${
-                      tierCode === t.code
-                        ? 'border-indigo-500 bg-indigo-500/[0.12] text-indigo-600 dark:text-indigo-300'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/70'
-                    }`}
-                  >
-                    {t.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  LINE ID (แจ้งเตือน)
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={lineHandle}
-                  onChange={(e) => setLineHandle(e.target.value)}
-                  placeholder="@line_user"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Telegram Handle
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={telegramHandle}
-                  onChange={(e) => setTelegramHandle(e.target.value)}
-                  placeholder="@tg_user"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
+            <CustomerFields
+              details={details}
+              onChange={handleDetails}
+              tiers={tiers}
+              tierLabel="ระดับแพ็กเกจ (กดเพื่อโหลดชุดสิทธิ์ Plan แนะนำ)"
+            >
+              <ExpiryField value={subscriptionExpiresOn} onChange={setSubscriptionExpiresOn} />
+            </CustomerFields>
           </div>
 
           {/* Step 2: Plan Entitlement Assignment */}
@@ -470,19 +362,14 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               </p>
             )}
 
-            <div>
-              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                บันทึกภายใน (Admin Notes — ไม่บังคับ)
-              </label>
-              <input
-                type="text"
-                maxLength={2000}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="เช่น แพ็กเกจรายปี โปรโมชันเปิดพอร์ตใหม่"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-              />
-            </div>
+            <Field
+              label="บันทึกภายใน (Admin Notes — ไม่บังคับ)"
+              small
+              maxLength={2000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="เช่น แพ็กเกจรายปี โปรโมชันเปิดพอร์ตใหม่"
+            />
           </div>
 
           <button
@@ -512,6 +399,8 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
               แตะที่ชื่อ Plan เพื่อเปิด/ปิดสิทธิ์ทันที
             </span>
           </div>
+
+          <SignUpRequests admin={admin} />
 
           {/* Search */}
           <div className="relative">
@@ -548,9 +437,9 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 break-words">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white">
+                        <span className="min-w-0 text-sm font-bold text-slate-900 dark:text-white">
                           {cust.fullName}
                         </span>
                         <span className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

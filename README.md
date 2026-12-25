@@ -1,6 +1,6 @@
 # EABYM — Smart EA Config & Start/Stop Control
 
-Responsive mobile & tablet web application focused on **EA configuration, Master Plan selection, Indicator tuning, Start/Stop control, Notifications, and Admin-only customer registration** (no charts or live market price feeds).
+Responsive mobile & tablet web application focused on **EA configuration, Master Plan selection, Indicator tuning, Start/Stop control, Notifications, and customer registration approved by an Admin** (no charts or live market price feeds).
 
 **Production:** https://eabym.vercel.app
 
@@ -12,9 +12,10 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - Detects `Admin` vs `Customer` automatically on sign-in
   - `Admin`: routes to Admin Register & Customer Plan Entitlement Console
   - `Customer`: routes to their Profile, which opens with the Plans an Admin granted, with strict data isolation
-- **Admin-Only Register & Plan Permissions**
+- **Admin Register & Plan Permissions**
   - Register new customers with a one-time temporary password and per-customer Master Plan entitlements. Customers connect their own Exness account on the Profile page
-  - There is no self sign-up. The first Admin is created with `npm run admin:create`
+  - People can also sign up themselves on the sign-in page. They cannot sign in until an Admin approves the request in Admin Register and sets their package, expiry date and Plans
+  - The first Admin is created with `npm run admin:create`
   - Toggle customer Plan access and Active/Suspended status live
 - **Setup Plan Cockpit (Admin only)**
   - Create, edit, clone and delete Master Plans on one screen with five sections (bays): plan identity & symbols, candlestick patterns, price action & multi-timeframe, indicators, and the day-trader risk gate

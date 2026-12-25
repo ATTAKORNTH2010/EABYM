@@ -4,6 +4,7 @@ import { ApiError, callApi } from '../api';
 import type {
   Account,
   AdminData,
+  Approval,
   Broker,
   CustomerData,
   CustomerSummary,
@@ -11,10 +12,13 @@ import type {
   NewBroker,
   NewCustomer,
   NewPassword,
+  NewSignUp,
   PlanInput,
   ProfileChange,
   SavedPlan,
   Session,
+  SignUp,
+  SignUpChoices,
 } from '../types/api';
 import type { MasterPlan, NavTab, ToastMessage, UserRole } from '../types/trading';
 
@@ -26,6 +30,10 @@ interface TradingContextValue {
   /** Says why it was refused, or nothing if it worked */
   login: (account: string, password: string) => Promise<string | null>;
   logout: () => void;
+  /** What the sign-up form needs before it opens */
+  loadSignUpChoices: () => Promise<SignUpChoices | null>;
+  /** Says why it was refused, or nothing if it worked */
+  signUp: (input: NewSignUp) => Promise<string | null>;
   changePassword: (newPassword: string, currentPassword?: string) => Promise<string | null>;
 
   // Navigation, role & theme
@@ -54,6 +62,8 @@ interface TradingContextValue {
   setActiveCustomerId: (customerId: string) => void;
   previewAsCustomer: (customer: CustomerSummary) => void;
   exitCustomerPreview: () => void;
+  approveSignUp: (signUp: SignUp, approval: Approval) => void;
+  turnDownSignUp: (signUp: SignUp) => void;
   registerCustomer: (input: NewCustomer) => Promise<NewPassword | null>;
   resetCustomerPassword: (customer: CustomerSummary) => Promise<NewPassword | null>;
   toggleCustomerStatus: (customer: CustomerSummary) => void;
@@ -192,6 +202,17 @@ export const TradingProvider: React.FC<{
       setSession(await send<Session>('POST', 'sign-out'));
       pushToast({ type: 'info', title: 'ออกจากระบบแล้ว' });
     });
+
+  const loadSignUpChoices = () => attempt(() => callApi<SignUpChoices>('GET', 'sign-up'));
+
+  const signUp = async (input: NewSignUp): Promise<string | null> => {
+    try {
+      await send('POST', 'sign-up', input);
+      return null;
+    } catch (error) {
+      return reasonOf(error);
+    }
+  };
 
   const changePassword = async (
     newPassword: string,
@@ -356,6 +377,22 @@ export const TradingProvider: React.FC<{
     setActiveTab('admin');
   };
 
+  const approveSignUp = ({ id, fullName }: SignUp, approval: Approval) =>
+    void attempt(async () => {
+      showAdmin(await send<AdminData>('POST', `admin/sign-ups/${id}/approval`, approval));
+      pushToast({
+        type: 'success',
+        title: `อนุมัติ ${fullName} แล้ว`,
+        description: 'แจ้งเจ้าตัวให้เข้าสู่ระบบด้วยรหัสที่ตั้งไว้ได้เลย',
+      });
+    });
+
+  const turnDownSignUp = ({ id, fullName }: SignUp) =>
+    void attempt(async () => {
+      showAdmin(await send<AdminData>('DELETE', `admin/sign-ups/${id}`));
+      pushToast({ type: 'warning', title: `ปฏิเสธคำขอของ ${fullName} แล้ว` });
+    });
+
   const registerCustomer = (input: NewCustomer) =>
     attempt(async () => {
       const registered = await send<NewPassword>('POST', 'admin/customers', input);
@@ -435,6 +472,8 @@ export const TradingProvider: React.FC<{
     loadError,
     login,
     logout,
+    loadSignUpChoices,
+    signUp,
     changePassword,
     role,
     activeTab,
@@ -454,6 +493,8 @@ export const TradingProvider: React.FC<{
     setActiveCustomerId,
     previewAsCustomer,
     exitCustomerPreview,
+    approveSignUp,
+    turnDownSignUp,
     registerCustomer,
     resetCustomerPassword,
     toggleCustomerStatus,

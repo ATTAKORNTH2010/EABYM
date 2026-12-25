@@ -22,6 +22,7 @@ export const choiceIsGone = () =>
 /** Rules in the database that a correct request can still run into */
 const DATABASE_REFUSALS: Record<string, string> = {
   users_email_unique: 'อีเมลนี้มีบัญชีอยู่แล้ว',
+  sign_ups_email_unique: 'อีเมลนี้ส่งคำขอสมัครไว้แล้ว กรุณารอผู้ดูแลระบบ (Admin) อนุมัติ',
   trading_accounts_number_unique: 'เลขบัญชีเทรดนี้ลงทะเบียนกับโบรกเกอร์นี้อยู่แล้ว',
 };
 

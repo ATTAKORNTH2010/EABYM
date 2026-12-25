@@ -496,6 +496,7 @@ test('without a signed-in customer nothing is visible', async () => {
 test('secrets cannot be read, not even a customer’s own', async () => {
   const { asSecond } = await second();
   await assertFails(REFUSED, asSecond((tx) => tx.select().from(t.sessions)));
+  await assertFails(REFUSED, asSecond((tx) => tx.select().from(t.signUps)));
   await assertFails(REFUSED, asSecond((tx) => tx.select({ h: t.users.passwordHash }).from(t.users)));
   await assertFails(REFUSED, asSecond((tx) => tx.select({ n: t.customers.notes }).from(t.customers)));
   const { passwordCiphertext, apiKeyId, accessPoint, problem } = t.brokerConnections;
@@ -683,6 +684,8 @@ test('values outside the limits on screen, readable passwords and rewritten hist
   );
   await assertFails(BREAKS_A_CHECK, db.update(t.eaSettings).set({ status: 'running' })); // no start time
   await assertFails(BREAKS_A_CHECK, db.update(t.users).set({ passwordHash: '123456' }));
+  const asks = { fullName: 'x', email: 'x@example.com', packageTierCode: 'starter' };
+  await assertFails(BREAKS_A_CHECK, db.insert(t.signUps).values({ ...asks, passwordHash: '123456' }));
   await assertFails(
     BREAKS_A_CHECK,
     db.update(t.brokerConnections).set({ passwordCiphertext: Buffer.from('secret') })

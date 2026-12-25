@@ -84,7 +84,7 @@ export async function seed(client: Client): Promise<void> {
 
   await toDatabase(client).transaction(async (tx) => {
     // Reaches every table but package_tiers, which the migrations fill
-    await tx.execute(sql`truncate users, master_plans, brokers cascade`);
+    await tx.execute(sql`truncate users, sign_ups, master_plans, brokers cascade`);
 
     await tx.insert(tables.users).values(
       people.map((person, i) => ({

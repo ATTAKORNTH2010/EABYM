@@ -14,11 +14,15 @@ import type {
   AdminData,
   CustomerData,
   CustomerPlan,
+  Approval,
   NewCustomer,
   NewPassword,
+  NewSignUp,
   PlanInput,
   SavedPlan,
   Session,
+  SignUp,
+  SignUpChoices,
 } from '../src/types/api.js';
 import type { MasterPlan } from '../src/types/trading.js';
 import { routes } from './app.js';
@@ -178,7 +182,14 @@ test('every address refuses people it is not for', async () => {
   const open = routes.filter(({ access }) => access === 'anyone' || access === 'signed in');
   assert.deepEqual(
     open.map(({ method, address }) => `${method} ${address.pathname}`),
-    ['GET /api/session', 'POST /api/sign-in', 'POST /api/sign-out', 'POST /api/password']
+    [
+      'GET /api/session',
+      'POST /api/sign-in',
+      'POST /api/sign-out',
+      'GET /api/sign-up',
+      'POST /api/sign-up',
+      'POST /api/password',
+    ]
   );
 });
 
@@ -380,6 +391,183 @@ test('an Admin added with the command chooses their own password', async () => {
   assert.equal(session.admin, undefined);
   const chosen = { newPassword: 'รหัสของ Admin เอง' };
   assert.ok((await browser.ask<Session>('POST', '/api/password', chosen)).admin);
+});
+
+// ---------------------------------------------------------------- Asking for an account
+
+let signUpsSent = 0;
+
+function newSignUp(changes: Partial<NewSignUp> = {}): NewSignUp {
+  signUpsSent += 1;
+  return {
+    fullName: 'สมัคร ด้วยตนเอง',
+    email: `asks${signUpsSent}@example.com`,
+    phone: '089-000-0000',
+    tierCode: 'pro_trader',
+    lineHandle: '@asks',
+    telegramHandle: '',
+    password: 'รหัสที่ตั้งเอง',
+    ...changes,
+  };
+}
+
+/** Sent by somebody who is not signed in, and what the Admin then sees of it */
+async function signUpSent(admin: Browser, changes?: Partial<NewSignUp>) {
+  const input = newSignUp(changes);
+  await new Browser().ask('POST', '/api/sign-up', input);
+  const { signUps } = (await admin.session()).admin!;
+  const request = signUps.find(({ email }) => email === input.email)!;
+  return { input, request, person: { account: input.email, password: input.password } };
+}
+
+const approve = (admin: Browser, { id }: SignUp, changes: Partial<Approval> = {}) =>
+  admin.call<AdminData & { error: string }>('POST', `/api/admin/sign-ups/${id}/approval`, {
+    tierCode: 'starter',
+    subscriptionExpiresOn: '2027-06-30',
+    planIds: [],
+    notes: null,
+    ...changes,
+  } satisfies Approval);
+
+test('whoever signs up can sign in once an Admin approves, with what the Admin decided', async () => {
+  const { browser: admin, id: adminId, session: before } = await signedIn(ADMIN);
+  const choices = await new Browser().ask<SignUpChoices>('GET', '/api/sign-up');
+  assert.deepEqual(
+    choices,
+    // Without the plans of each package, which only customers and Admins read about
+    { tiers: before.admin!.tiers.map(({ code, name }) => ({ code, name })) }
+  );
+
+  const { input, request, person } = await signUpSent(admin);
+  const { password: _password, ...sent } = input;
+  assert.deepEqual(request, {
+    ...sent,
+    telegramHandle: null,
+    id: request.id,
+    sentAt: request.sentAt,
+  });
+  assert.ok(Math.abs(Date.now() - Date.parse(request.sentAt)) < 60_000);
+  assert.deepEqual((await admin.session()).admin!.customers, before.admin!.customers);
+
+  // Nothing tells a request that waits from an account that does not exist
+  const signIn = (account: string) =>
+    new Browser().call('POST', '/api/sign-in', { ...person, account });
+  const early = await signIn(person.account);
+  assert.equal(early.status, 401);
+  assert.deepEqual(early, await signIn('nobody@example.com'));
+
+  const steady = planCalled(before.admin!, 'Steady');
+  const { status, data } = await approve(admin, request, { planIds: [steady.id], notes: 'คุยแล้ว' });
+  assert.equal(status, 200);
+  assert.ok(!data.signUps.some(({ id }) => id === request.id));
+
+  const { session, id } = await signedIn(person);
+  assert.equal(session.user?.mustChangePassword, false);
+  assert.deepEqual(session.customer?.plans.map((plan) => plan.id), [steady.id]);
+  const listed = data.customers[0];
+  assert.match(listed.memberCode, /^EABYM-\d{5}$/);
+  assert.deepEqual(listed, {
+    id,
+    memberCode: listed.memberCode,
+    fullName: input.fullName,
+    displayName: 'สมัคร ด.',
+    email: input.email,
+    phone: input.phone,
+    tier: 'Starter', // not the Pro Trader they asked for
+    joinedOn: listed.joinedOn,
+    subscriptionExpiresOn: '2027-06-30',
+    timezone: 'Asia/Bangkok',
+    lineHandle: '@asks',
+    telegramHandle: null,
+    status: 'active',
+    notes: 'คุยแล้ว',
+    planIds: [steady.id],
+    accounts: [],
+  });
+  assert.equal(await db.$count(t.notificationSettings, eq(t.notificationSettings.userId, id)), 1);
+  const [row] = await db.select().from(t.customers).where(eq(t.customers.userId, id));
+  assert.equal(row.registeredBy, adminId);
+});
+
+test('a sign-up is refused if the email is taken or something is wrong with it', async () => {
+  const { browser: admin } = await signedIn(ADMIN);
+  const { input, request, person } = await signUpSent(admin);
+  const tries: [Partial<NewSignUp>, number, RegExp][] = [
+    [{ email: 'Customer1@Example.com' }, 409, /^อีเมลนี้มีบัญชีอยู่แล้ว/],
+    [{ email: 'admin@example.com' }, 409, /^อีเมลนี้มีบัญชีอยู่แล้ว/],
+    // Somebody else must not get to replace the password of a request that waits
+    [{ email: input.email.toUpperCase(), password: 'another password' }, 409, /^อีเมลนี้ส่งคำขอ/],
+    [{ password: '123456789' }, 400, /อย่างน้อย 10 ตัวอักษร/],
+    [{ email: 'nobody' }, 400, /\(email\)$/],
+    [{ fullName: ' ' }, 400, /\(fullName\)$/],
+    [{ tierCode: 'gone' }, 409, /โหลดหน้าใหม่/],
+  ];
+  const waiting = await db.$count(t.signUps);
+  for (const [changes, status, reason] of tries) {
+    const refused = await new Browser().call('POST', '/api/sign-up', newSignUp(changes));
+    assert.equal(refused.status, status, JSON.stringify(changes));
+    assert.match(refused.data.error, reason);
+  }
+  assert.equal(await db.$count(t.signUps), waiting);
+
+  assert.equal((await approve(admin, request)).status, 200);
+  await signedIn(person);
+});
+
+test('turning a sign-up down removes it, and they can ask again', async () => {
+  const { browser: admin } = await signedIn(ADMIN);
+  const { request, person, input } = await signUpSent(admin);
+  const address = `/api/admin/sign-ups/${request.id}`;
+  const { signUps } = await admin.ask<AdminData>('DELETE', address);
+  assert.ok(!signUps.some(({ id }) => id === request.id));
+  assert.equal((await new Browser().call('POST', '/api/sign-in', person)).status, 401);
+
+  // A second answer, from a page that still shows the request
+  assert.equal((await admin.call('DELETE', address)).status, 409);
+  assert.equal((await approve(admin, request)).status, 409);
+
+  const again = await signUpSent(admin, { email: input.email });
+  const answers = await Promise.all([approve(admin, again.request), approve(admin, again.request)]);
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
+});
+
+test('a sign-up that cannot be approved stays on the list', async () => {
+  const { browser: admin } = await signedIn(ADMIN);
+  const { request, input } = await signUpSent(admin);
+  await registered(admin, { email: input.email.toUpperCase() }); // by the Admin, in the meantime
+  const people = await db.$count(t.users);
+
+  const other = await signUpSent(admin);
+  const tries: [SignUp, Partial<Approval>, RegExp][] = [
+    [request, {}, /^อีเมลนี้มีบัญชีอยู่แล้ว$/],
+    [other.request, { planIds: [randomUUID()] }, /โหลดหน้าใหม่/],
+    [other.request, { tierCode: 'gone' }, /โหลดหน้าใหม่/],
+  ];
+  for (const [asked, changes, reason] of tries) {
+    const { status, data } = await approve(admin, asked, changes);
+    assert.equal(status, 409);
+    assert.match(data.error, reason);
+    assert.equal(await db.$count(t.signUps, eq(t.signUps.id, asked.id)), 1);
+  }
+  assert.equal(await db.$count(t.users), people);
+});
+
+test('no more than 50 sign-ups can wait', async () => {
+  const room = 49 - (await db.$count(t.signUps));
+  const passwordHash = '$scrypt$';
+  await db.insert(t.signUps).values(
+    Array.from({ length: room }, () => {
+      const { password: _password, tierCode: packageTierCode, ...person } = newSignUp();
+      return { ...person, packageTierCode, passwordHash };
+    })
+  );
+  // Sent together, they do not get past the limit either
+  const send = () => new Browser().call('POST', '/api/sign-up', newSignUp());
+  const answers = await Promise.all([send(), send(), send()]);
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 429, 429]);
+  assert.equal(await db.$count(t.signUps), 50);
+  await db.delete(t.signUps).where(eq(t.signUps.passwordHash, passwordHash));
+  assert.equal((await send()).status, 200);
 });
 
 // ---------------------------------------------------------------- Plans

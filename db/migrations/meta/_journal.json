@@ -50,6 +50,20 @@
       "when": 1798102612043,
       "tag": "0006_exness_access",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798176740150,
+      "tag": "0007_sign_ups",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798176742393,
+      "tag": "0008_sign_ups_access",
+      "breakpoints": true
     }
   ]
 }

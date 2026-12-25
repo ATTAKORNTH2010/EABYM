@@ -12,10 +12,11 @@ import {
   openPositions,
   packageTierPlans,
   packageTiers,
+  signUps,
   tradingAccounts,
   users,
 } from '../db/schema.js';
-import type { AdminData, CustomerData } from '../src/types/api.js';
+import type { AdminData, CustomerData, SignUpChoices } from '../src/types/api.js';
 import { choiceIsGone } from './http.js';
 
 const profile = {
@@ -102,8 +103,32 @@ export const firstGranted = [
   asc(masterPlans.id),
 ];
 
+const tierNames = (db: Database) =>
+  db
+    .select({ code: packageTiers.code, name: packageTiers.name })
+    .from(packageTiers)
+    .orderBy(asc(packageTiers.sortOrder));
+
+/** For people without an account, so without the plans that come with each package */
+export async function signUpChoices(db: Database): Promise<SignUpChoices> {
+  return { tiers: await tierNames(db) };
+}
+
 export async function adminData(db: Database): Promise<AdminData> {
-  const [people, accounts, grants, plans, tiers, tierPlans] = await Promise.all([
+  const [waiting, people, accounts, grants, plans, tiers, tierPlans] = await Promise.all([
+    db
+      .select({
+        id: signUps.id,
+        fullName: signUps.fullName,
+        email: signUps.email,
+        phone: signUps.phone,
+        tierCode: signUps.packageTierCode,
+        lineHandle: signUps.lineHandle,
+        telegramHandle: signUps.telegramHandle,
+        sentAt: signUps.createdAt,
+      })
+      .from(signUps)
+      .orderBy(asc(signUps.createdAt), asc(signUps.id)),
     db
       .select({ ...profile, status: customers.status, notes: customers.notes })
       .from(customers)
@@ -136,14 +161,12 @@ export async function adminData(db: Database): Promise<AdminData> {
       .innerJoin(masterPlans, eq(masterPlans.id, masterPlanVersions.masterPlanId))
       .where(and(isLive, isNull(masterPlans.archivedAt)))
       .orderBy(asc(masterPlans.createdAt), asc(masterPlans.id)),
-    db
-      .select({ code: packageTiers.code, name: packageTiers.name })
-      .from(packageTiers)
-      .orderBy(asc(packageTiers.sortOrder)),
+    tierNames(db),
     db.select().from(packageTierPlans),
   ]);
 
   return {
+    signUps: waiting.map((signUp) => ({ ...signUp, sentAt: signUp.sentAt.toISOString() })),
     customers: people.map((person) => ({
       ...person,
       planIds: grants.filter((g) => g.customerId === person.id).map((g) => g.planId),
