@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "@vercel/functions": "^4.0.5",
+    "@vercel/queue": "^0.12.1",
+    "@vercel/schedules": "^0.1.0",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^0.511.0",
     "pg": "^8.23.1",

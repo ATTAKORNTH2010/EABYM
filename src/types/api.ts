@@ -10,6 +10,7 @@ import type {
   PlanCockpitPreset,
   TradeRecord,
   TradingAccount,
+  TriggerCode,
   UserRole,
 } from './trading';
 
@@ -105,6 +106,52 @@ export interface Account {
   problem: string | null;
   latencyMs: number | null;
   vpsRegion: string | null;
+  /** The one it runs on, or ran on last. Empty while its owner has no plan. */
+  planId: string | null;
+  /** Empty while it is stopped */
+  run: PlanRun | null;
+}
+
+/** An account that runs on a plan */
+export interface PlanRun {
+  startedAt: string;
+  /** As it was at the start */
+  plan: Pick<MasterPlan, 'name' | 'version' | 'symbols' | 'timeframe'>;
+  /** The plan was changed since. The next start takes over the new values. */
+  hasNewerValues: boolean;
+  /** When a bar was last checked, since the start */
+  checkedAt: string | null;
+  /** What the check came up against, in Thai */
+  checkNote: string | null;
+  nextCheckAt: string;
+  /** A bar closed that should have been checked by now */
+  isLate: boolean;
+}
+
+/** What a running plan found on a bar when it had just closed */
+export interface PlanSignal {
+  id: string;
+  accountId: string;
+  planName: string;
+  symbol: string;
+  timeframe: string;
+  barClosedAt: string;
+  checkedAt: string;
+  side: TradeRecord['side'];
+  /** ready: it could be an order. filtered: a filter disagrees. blocked: anything else is wrong. */
+  outcome: 'ready' | 'filtered' | 'blocked';
+  /** Why it is not an order, in Thai */
+  reason: string | null;
+  /** What the trigger saw, then every filter */
+  readings: { code: string; passed: boolean; note: string }[];
+  /** The order it could be. Empty unless it is ready. */
+  lot: number | null;
+  entryPrice: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  /** At the stop loss and at the take profit, in the currency of the account */
+  loss: number | null;
+  gain: number | null;
 }
 
 export interface OpenOrder {
@@ -139,7 +186,7 @@ export interface ClosedTrade {
   closeReason: TradeRecord['closeReason'];
 }
 
-/** What a customer reads about a plan. Its settings stay with the Admin. */
+/** What a customer reads about a plan. The rest of its settings stays with the Admin. */
 export type CustomerPlan = Pick<
   MasterPlan,
   | 'id'
@@ -158,7 +205,12 @@ export type CustomerPlan = Pick<
   | 'defaultMaxOrders'
 > & {
   /** Only those that are switched on */
-  indicators: Pick<IndicatorConfig, 'id' | 'name'>[];
+  indicators: Pick<IndicatorConfig, 'id' | 'code' | 'name'>[];
+  /** The one of them that opens orders. The others only have to agree. */
+  trigger: TriggerCode | null;
+  minRewardRisk: number;
+  /** Why it cannot be started, in Thai */
+  cannotRun: string | null;
 };
 
 export interface CustomerData {
@@ -170,6 +222,8 @@ export interface CustomerData {
   accounts: Account[];
   openOrders: OpenOrder[];
   trades: ClosedTrade[];
+  /** The latest ones */
+  signals: PlanSignal[];
 }
 
 export interface ProfileChange {
@@ -187,6 +241,11 @@ export interface NewApiKey {
   apiKeyId: string;
   /** The half that signs. The server keeps it encrypted and never sends it back. */
   privateKey: string;
+}
+
+/** For the Start button */
+export interface PlanChoice {
+  planId: string;
 }
 
 export interface NewBroker {

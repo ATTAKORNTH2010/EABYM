@@ -3,6 +3,7 @@
  * oldest bar to the latest. The first results of an average are rough, so give it many more bars
  * than its period: Exness sends up to 1,000 at a time.
  */
+import { BAR_MINUTES } from '../../src/data/marketHours.js';
 
 export type Side = 'BUY' | 'SELL';
 
@@ -31,19 +32,11 @@ export const mean = (values: number[]): number =>
 
 // ---------------------------------------------------------------- Time
 
-const MINUTES: Record<string, number> = {
-  M5: 5,
-  M15: 15,
-  H1: 60,
-  H4: 240,
-  D1: 1440,
-  W1: 10080,
-};
-
-export const barsIn = (minutes: number, timeframe: string): number => minutes / MINUTES[timeframe];
+export const barsIn = (minutes: number, timeframe: string): number =>
+  minutes / BAR_MINUTES[timeframe];
 
 export function closesAt({ time }: Bar, timeframe: string): number {
-  if (timeframe !== 'MN') return time + MINUTES[timeframe] * 60_000;
+  if (timeframe !== 'MN') return time + BAR_MINUTES[timeframe] * 60_000;
   const opened = new Date(time);
   return Date.UTC(opened.getUTCFullYear(), opened.getUTCMonth() + 1, 1);
 }

@@ -1,4 +1,11 @@
-export type NavTab = 'dashboard' | 'technical' | 'notifications' | 'profile' | 'admin' | 'cockpit';
+export type NavTab =
+  | 'dashboard'
+  | 'technical'
+  | 'notifications'
+  | 'trade'
+  | 'profile'
+  | 'admin'
+  | 'cockpit';
 
 export type UserRole = 'admin' | 'customer';
 

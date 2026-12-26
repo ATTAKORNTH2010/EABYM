@@ -6,11 +6,12 @@ import {
   brokerConnections,
   brokers,
   closedTrades,
+  eaSettings,
   openPositions,
   tradingAccounts,
 } from '../db/schema.js';
 import type { NewApiKey, SessionUser } from '../src/types/api.js';
-import { changePlans, followGrants } from './ea-settings.js';
+import { changePlans, followGrants, stopped } from './ea-settings.js';
 import { type Access, ExnessRefusal, loadSigningKey, readAccount, type Report } from './exness.js';
 import { choiceIsGone, Refusal, text } from './http.js';
 import { forgetConnection } from './profile.js';
@@ -112,39 +113,52 @@ export async function refreshAccount(
   if (syncedAt && Date.now() - syncedAt.getTime() < 5_000) return;
 
   try {
-    const access = openKey(apiKeyId, connection, accountNumber);
+    const access = openKey(connection, accountNumber);
     const since = syncedAt && (await startOfNews(db, accountId, syncedAt));
     const report = await readAccount(access, connection.accessPoint, since);
     await db.transaction((tx) => saveReport(tx, accountId, apiKeyId, report));
   } catch (error) {
     if (!(error instanceof ExnessRefusal)) throw error;
-    await db
-      .update(brokerConnections)
-      .set({
-        status: error.reason === 'key' ? 'disconnected' : 'reconnecting',
-        problem: error.message,
-        // The account may have moved to another host: look it up next time
-        ...(error.reason === 'host' && { accessPoint: null }),
-      })
-      .where(usesKey(accountId, apiKeyId));
+    await noteRefusal(db, accountId, apiKeyId, error);
   }
 }
 
+/** Keeps why Exness gave nothing, for the screens and for the next attempt */
+export async function noteRefusal(
+  db: Database,
+  accountId: string,
+  apiKeyId: string,
+  { reason, message }: ExnessRefusal
+): Promise<void> {
+  await db
+    .update(brokerConnections)
+    .set({
+      status: reason === 'key' ? 'disconnected' : 'reconnecting',
+      problem: message,
+      // The account may have moved to another host: look it up next time
+      ...(reason === 'host' && { accessPoint: null }),
+    })
+    .where(usesKey(accountId, apiKeyId));
+}
+
 /** Nothing if the key was replaced or deleted while Exness was asked */
-const usesKey = (accountId: string, apiKeyId: string) =>
+export const usesKey = (accountId: string, apiKeyId: string) =>
   and(eq(brokerConnections.tradingAccountId, accountId), eq(brokerConnections.apiKeyId, apiKeyId));
 
-/** Deletes the key. The account stays, with the data it had. */
+/** Deletes the key, which stops the plan. The account stays, with the data it had. */
 export async function disconnectAccount(
   db: Database,
   user: SessionUser,
   accountId: string
 ): Promise<void> {
   await ownAccount(db, user, accountId);
-  await forgetConnection(db, accountId);
+  await changePlans(db, async (tx) => {
+    await tx.update(eaSettings).set(stopped).where(eq(eaSettings.tradingAccountId, accountId));
+    await forgetConnection(tx, accountId);
+  });
 }
 
-async function ownAccount(db: Database, user: SessionUser, accountId: string) {
+export async function ownAccount(db: Database, user: SessionUser, accountId: string) {
   const [account] = await asCustomer(db, user.id, (tx) =>
     tx
       .select({ accountNumber: tradingAccounts.accountNumber, syncedAt: tradingAccounts.syncedAt })
@@ -155,8 +169,8 @@ async function ownAccount(db: Database, user: SessionUser, accountId: string) {
   return account;
 }
 
-function openKey(
-  apiKeyId: string,
+/** For an account that has a key */
+export function openKey(
   connection: typeof brokerConnections.$inferSelect,
   accountNumber: string
 ): Access {
@@ -164,7 +178,11 @@ function openKey(
   if (!privateKey) {
     throw new ExnessRefusal('key', 'ระบบเปิดอ่าน API Key ที่เก็บไว้ไม่ได้ กรุณาใส่ API Key ใหม่');
   }
-  return { accountNumber, apiKeyId, signingKey: loadSigningKey(privateKey) };
+  return {
+    accountNumber,
+    apiKeyId: connection.apiKeyId!,
+    signingKey: loadSigningKey(privateKey),
+  };
 }
 
 /**

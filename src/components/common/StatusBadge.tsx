@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AccountMode, BotStatus, RiskLevel } from '../../types/trading';
+import type { AccountMode, BotStatus, RiskLevel, TradeRecord } from '../../types/trading';
 
 /** '$1,234.50', or '1,234.50 EUR' for another currency */
 export function formatMoney(value: number, showSign = false, currency = 'USD'): string {
@@ -11,6 +11,9 @@ export function formatMoney(value: number, showSign = false, currency = 'USD'): 
   if (value < 0) return `-${amount}`;
   return showSign && value > 0 ? `+${amount}` : amount;
 }
+
+export const formatPrice = (price: number | null) =>
+  price === null ? '-' : price.toLocaleString('en-US', { maximumFractionDigits: 6 });
 
 export function formatUptime(totalSeconds: number): string {
   const hrs = Math.floor(totalSeconds / 3600);
@@ -60,6 +63,18 @@ export const BotStatusBadge: React.FC<{ status: BotStatus; compact?: boolean }> 
     </span>
   );
 };
+
+export const SideBadge: React.FC<{ side: TradeRecord['side'] }> = ({ side }) => (
+  <span
+    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+      side === 'BUY'
+        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+        : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+    }`}
+  >
+    {side}
+  </span>
+);
 
 export const AccountModeBadge: React.FC<{ mode: AccountMode }> = ({ mode }) =>
   mode === 'real' ? (

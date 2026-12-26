@@ -1,6 +1,7 @@
 /**
- * The 21 tables behind the app. docs/database.md says which screen uses which table.
- * What a customer may read or change is set in migrations/0002_customer_access.sql.
+ * The 22 tables behind the app. docs/database.md says which screen uses which table.
+ * What a customer may read or change is set in migrations/0002_customer_access.sql and the later
+ * files called _access.
  *
  * After a change here: npm run db:generate, then npm run db:test.
  */
@@ -83,6 +84,7 @@ export const eaCommandType = pgEnum('ea_command_type', [
 export const eaCommandStatus = pgEnum('ea_command_status', ['pending', 'done', 'failed']);
 export const logLevel = pgEnum('log_level', ['info', 'signal', 'exec', 'warn']);
 export const orderSide = pgEnum('order_side', ['BUY', 'SELL']);
+export const signalOutcome = pgEnum('signal_outcome', ['ready', 'filtered', 'blocked']);
 export const closeReason = pgEnum('close_reason', [
   'TP',
   'SL',
@@ -452,7 +454,7 @@ export const brokerConnections = pgTable(
 
 // ---------------------------------------------------------------- EA
 
-/** What was sent to the EA at each sync. Rows never change. */
+/** What a plan runs on, copied at each start. Rows never change. */
 export const eaConfigSnapshots = pgTable(
   'ea_config_snapshots',
   {
@@ -479,7 +481,7 @@ export const eaConfigSnapshots = pgTable(
   ]
 );
 
-/** One row per trading account: the plan in use, the values on screen and the EA's state */
+/** One row per trading account: the plan in use, its values and whether it is running */
 export const eaSettings = pgTable(
   'ea_settings',
   {
@@ -493,17 +495,66 @@ export const eaSettings = pgTable(
     personalPlanId: uuid().references(() => personalPlans.id, { onDelete: 'set null' }),
     indicators: indicatorList().notNull(),
     ...riskGuardColumns(),
+    /** The values above are newer than the ones it runs on */
     hasUnsyncedChanges: boolean().notNull().default(false),
-    /** What the EA runs on now */
+    /** What it runs on now, or ran on last */
     syncedConfigId: uuid().references(() => eaConfigSnapshots.id),
     status: botStatus().notNull().default('stopped'),
     /** Uptime counts from here, also while paused */
     startedAt: moment(),
+    /** When server/plan-runner.ts last checked a bar, since the start */
+    checkedAt: moment(),
+    /** What the last check, or the attempt after it, came up against, as shown on screen */
+    checkNote: text(),
   },
   (t) => [
     index('ea_settings_plan_idx').on(t.masterPlanId),
     check('ea_settings_uptime', sql`(${t.status} = 'stopped') = (${t.startedAt} is null)`),
     ...riskGuardLimits('ea_settings', t),
+  ]
+);
+
+/** What a running plan found on a bar that had just closed. A bar without a signal leaves no row. */
+export const planSignals = pgTable(
+  'plan_signals',
+  {
+    id: id(),
+    tradingAccountId: uuid()
+      .notNull()
+      .references(() => tradingAccounts.id),
+    /** The plan and the values that it ran on */
+    configSnapshotId: uuid()
+      .notNull()
+      .references(() => eaConfigSnapshots.id),
+    /** A copy of the name: the customer can lose the plan */
+    planName: text().notNull(),
+    /** As the broker spells it */
+    symbol: text().notNull(),
+    timeframe: text().notNull(),
+    barClosedAt: moment().notNull(),
+    side: orderSide().notNull(),
+    outcome: signalOutcome().notNull(),
+    /** Why it is not an order. Empty if it could be one. */
+    reason: text(),
+    /** What the trigger saw comes first, then every filter */
+    readings: json().$type<{ code: string; passed: boolean; note: string }[]>().notNull(),
+    lot: lots(),
+    entryPrice: price(),
+    stopLoss: price(),
+    takeProfit: price(),
+    /** What the stop loss costs and the take profit brings, in the currency of the account */
+    loss: money(),
+    gain: money(),
+    checkedAt: createdAt(),
+  },
+  (t) => [
+    // However often a bar is checked, it gives one signal at most
+    unique('plan_signals_bar_unique').on(t.tradingAccountId, t.barClosedAt, t.symbol, t.timeframe),
+    check('plan_signals_reason', sql`(${t.outcome} = 'ready') = (${t.reason} is null)`),
+    check(
+      'plan_signals_order_is_whole',
+      sql`num_nulls(${t.lot}, ${t.entryPrice}, ${t.stopLoss}, ${t.takeProfit}, ${t.loss}, ${t.gain}) = case when ${t.outcome} = 'ready' then 0 else 6 end`
+    ),
   ]
 );
 

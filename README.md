@@ -4,7 +4,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
 
 **Production:** https://eabym.vercel.app
 
-> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. An account on Exness's own platform is read with a read-only API key. The code that works out signals, stop loss, take profit and lot from a Plan is in `server/strategy/` ([docs/strategy.md](docs/strategy.md), in Thai), but nothing runs it yet. Nothing places orders, and MT4/MT5 is not connected.
+> Sign-in, Trading by Plan, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. An account on Exness's own platform is read with a read-only API key. The code in `server/strategy/` works out signals, stop loss, take profit and lot from a Plan ([docs/strategy.md](docs/strategy.md), in Thai). It runs each time a bar closes, and what it finds is only recorded: nothing places orders, and MT4/MT5 is not connected.
 
 ## Core Flows
 
@@ -23,6 +23,10 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - One indicator per Plan is the trigger that opens an order, and every other indicator that is on has to agree. The Cockpit spells the rules out, and does not save a Plan that could not open one
   - Shows the break-even win rate for the chosen R:R, and warns how many customers lose access before a Plan is deleted
   - New Plans appear in Admin Register, ready to be granted to customers
+- **Trading by Plan**
+  - A customer picks a granted Plan, starts it on their own Exness account, and stops it at any time
+  - Vercel Schedules and Queues have the running Plans checked seconds after a bar of the Plan's timeframe closes (M15, H1 or H4)
+  - Shows every signal with its lot, stop loss and take profit, or the reason why it would not be an order. Recording only: no order is sent
 - **EA Control & Start/Stop (Dashboard)**
   - Start / Soft Stop (no new entries) / Stop / Emergency Close All with Pre-Start Safety Checklist
   - Active Config Summary (Plan, Core & Add-on Indicators, Risk Guard) + Control & Sync Log + Open Order management
@@ -46,7 +50,7 @@ npm run strategy:test  # tests of the signals and the order size, without a data
 
 ## Database
 
-The production version keeps its data in Neon Postgres. Four screens use it through the API so far.
+The production version keeps its data in Neon Postgres. Five screens use it through the API so far.
 
 [docs/database.md](docs/database.md) (in Thai) maps every screen to its tables and covers setup, the `db:*` scripts and changing the schema. [docs/api.md](docs/api.md) (in Thai) covers sign-in, the API addresses and the first Admin.
 

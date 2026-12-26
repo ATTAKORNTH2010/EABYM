@@ -4,6 +4,7 @@ import { LoginView } from './components/auth/LoginView';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AppShell } from './components/layout/AppShell';
 import { ProfileView } from './components/profile/ProfileView';
+import { TradeView } from './components/trade/TradeView';
 import { TradingProvider, useTrading } from './context/TradingContext';
 import type * as Sample from './sample';
 
@@ -34,9 +35,14 @@ const ActiveView: React.FC<Props> = ({ sample }) => {
       return admin && <AdminRegisterView admin={admin} />;
     case 'cockpit':
       return admin && <AdminPlanCockpitView admin={admin} />;
+    case 'trade':
     case 'profile':
       if (customer) {
-        return <ProfileView customer={customer} activeAccount={activeAccount} />;
+        return activeTab === 'trade' ? (
+          <TradeView customer={customer} account={activeAccount} />
+        ) : (
+          <ProfileView customer={customer} activeAccount={activeAccount} />
+        );
       }
       return (
         <Notice>

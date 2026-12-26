@@ -841,7 +841,12 @@ test('a customer sees the plans they were granted, as they are now', async () =>
     description: plan.description,
     defaultRiskPercent: plan.defaultRiskPercent,
     defaultMaxOrders: plan.defaultMaxOrders,
-    indicators: plan.indicators.filter((i) => i.enabled).map(({ id, name }) => ({ id, name })),
+    indicators: plan.indicators
+      .filter((i) => i.enabled)
+      .map(({ id, code, name }) => ({ id, code, name })),
+    trigger: plan.cockpit!.trigger!,
+    minRewardRisk: plan.cockpit!.dayTraderGate.minRewardRisk,
+    cannotRun: plan.timeframe === 'M5' ? 'ยังตรวจแท่ง M5 ไม่ได้ ใช้ได้กับ M15, H1, H4' : null,
   });
   assert.ok(steady.indicators.some((i) => !i.enabled)); // or this would not show what is left out
 

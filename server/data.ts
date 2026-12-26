@@ -7,16 +7,32 @@ import {
   closedTrades,
   customerPlanGrants,
   customers,
+  eaConfigSnapshots,
+  eaSettings,
   masterPlans,
   masterPlanVersions,
   openPositions,
   packageTierPlans,
   packageTiers,
+  planSignals,
   signUps,
   tradingAccounts,
   users,
 } from '../db/schema.js';
-import type { AdminData, CustomerData, SignUpChoices } from '../src/types/api.js';
+import { planProblems } from '../src/data/knowledgeLibrary.js';
+import {
+  type CheckedTimeframe,
+  closesBetween,
+  nextClose,
+  timeframeProblem,
+} from '../src/data/marketHours.js';
+import type {
+  AdminData,
+  CustomerData,
+  PlanInput,
+  PlanRun,
+  SignUpChoices,
+} from '../src/types/api.js';
 import { choiceIsGone } from './http.js';
 
 const profile = {
@@ -71,7 +87,7 @@ const plan = {
   cockpit: masterPlanVersions.cockpit,
 };
 
-/** What a customer reads about a plan */
+/** What a customer reads about a plan, but of the cockpit only what customerData() takes out */
 const grantedPlan = {
   id: plan.id,
   name: plan.name,
@@ -88,7 +104,16 @@ const grantedPlan = {
   defaultRiskPercent: plan.defaultRiskPercent,
   defaultMaxOrders: plan.defaultMaxOrders,
   indicators: plan.indicators,
+  cockpit: plan.cockpit,
 };
+
+/** Why a plan cannot be started. Nothing if it can. */
+export function cannotRun(
+  input: Pick<PlanInput, 'timeframe' | 'indicators' | 'cockpit'>
+): string | null {
+  const [problem] = planProblems(input);
+  return problem ?? timeframeProblem(input.timeframe);
+}
 
 /** Each plan's highest revision, with the plan */
 export const isLive = sql`${masterPlanVersions.revision} = (
@@ -193,6 +218,27 @@ const openProfit = sql`(
 )`;
 const equity = sql`coalesce(${tradingAccounts.equity}, ${tradingAccounts.balance} + ${tradingAccounts.credit} + ${openProfit})`;
 
+/** The queue may take its time to bring a message, and the check to finish */
+const LATE_AFTER = 2 * 60_000;
+
+function runOf(
+  { startedAt, checkedAt, ...run }: Pick<PlanRun, 'checkNote' | 'hasNewerValues'> &
+    Record<'startedAt' | 'checkedAt', Date | null>,
+  plan: PlanRun['plan']
+): PlanRun {
+  const timeframe = plan.timeframe as CheckedTimeframe; // or it could not have started
+  const now = Date.now();
+  const checkedUntil = (checkedAt ?? startedAt)!.getTime();
+  return {
+    ...run,
+    startedAt: startedAt!.toISOString(),
+    plan,
+    checkedAt: checkedAt?.toISOString() ?? null,
+    nextCheckAt: new Date(nextClose(timeframe, now)).toISOString(),
+    isLate: closesBetween(timeframe, checkedUntil, now - LATE_AFTER).length > 0,
+  };
+}
+
 /** Read as the customer, so the database itself leaves out everybody else's rows */
 export function customerData(db: Database, customerId: string): Promise<CustomerData> {
   return asCustomer(db, customerId, async (tx) => {
@@ -234,9 +280,28 @@ export function customerData(db: Database, customerId: string): Promise<Customer
         problem: brokerConnections.problem,
         latencyMs: brokerConnections.latencyMs,
         vpsRegion: brokerConnections.vpsRegion,
+        planId: eaSettings.masterPlanId,
+        run: {
+          startedAt: eaSettings.startedAt,
+          checkedAt: eaSettings.checkedAt,
+          checkNote: eaSettings.checkNote,
+          hasNewerValues: eaSettings.hasUnsyncedChanges,
+        },
+        runsOn: {
+          name: plan.name,
+          version: plan.version,
+          symbols: plan.symbols,
+          timeframe: plan.timeframe,
+        },
       })
       .from(tradingAccounts)
       .innerJoin(brokerConnections, eq(brokerConnections.tradingAccountId, tradingAccounts.id))
+      .leftJoin(eaSettings, eq(eaSettings.tradingAccountId, tradingAccounts.id))
+      .leftJoin(
+        eaConfigSnapshots,
+        and(eq(eaConfigSnapshots.id, eaSettings.syncedConfigId), eq(eaSettings.status, 'running'))
+      )
+      .leftJoin(masterPlanVersions, eq(masterPlanVersions.id, eaConfigSnapshots.planVersionId))
       .where(eq(tradingAccounts.customerId, customerId))
       .orderBy(asc(tradingAccounts.createdAt), asc(tradingAccounts.id));
 
@@ -280,21 +345,51 @@ export function customerData(db: Database, customerId: string): Promise<Customer
       .where(eq(tradingAccounts.customerId, customerId))
       .orderBy(desc(closedTrades.closedAt));
 
+    const signals = await tx
+      .select({
+        id: planSignals.id,
+        accountId: planSignals.tradingAccountId,
+        planName: planSignals.planName,
+        symbol: planSignals.symbol,
+        timeframe: planSignals.timeframe,
+        barClosedAt: planSignals.barClosedAt,
+        checkedAt: planSignals.checkedAt,
+        side: planSignals.side,
+        outcome: planSignals.outcome,
+        reason: planSignals.reason,
+        readings: planSignals.readings,
+        lot: planSignals.lot,
+        entryPrice: planSignals.entryPrice,
+        stopLoss: planSignals.stopLoss,
+        takeProfit: planSignals.takeProfit,
+        loss: planSignals.loss,
+        gain: planSignals.gain,
+      })
+      .from(planSignals)
+      .innerJoin(tradingAccounts, eq(tradingAccounts.id, planSignals.tradingAccountId))
+      .where(eq(tradingAccounts.customerId, customerId))
+      .orderBy(desc(planSignals.barClosedAt), asc(planSignals.symbol))
+      .limit(50);
+
     return {
       profile: person,
-      plans: plans.map((row) => ({
+      plans: plans.map(({ cockpit, ...row }) => ({
         ...row,
         indicators: row.indicators
           .filter((indicator) => indicator.enabled)
-          .map(({ id, name }) => ({ id, name })),
+          .map(({ id, code, name }) => ({ id, code, name })),
+        trigger: cockpit.trigger ?? null,
+        minRewardRisk: cockpit.dayTraderGate.minRewardRisk,
+        cannotRun: cannotRun({ ...row, cockpit }),
       })),
       brokers: await tx
         .select(broker)
         .from(brokers)
         .orderBy(asc(brokers.createdAt), asc(brokers.name)),
-      accounts: accounts.map((account) => ({
+      accounts: accounts.map(({ run, runsOn, ...account }) => ({
         ...account,
         syncedAt: account.syncedAt?.toISOString() ?? null,
+        run: run && runsOn && runOf(run, runsOn),
       })),
       openOrders: openOrders.map((order) => ({
         ...order,
@@ -304,6 +399,11 @@ export function customerData(db: Database, customerId: string): Promise<Customer
         ...trade,
         openedAt: trade.openedAt?.toISOString() ?? null,
         closedAt: trade.closedAt.toISOString(),
+      })),
+      signals: signals.map((signal) => ({
+        ...signal,
+        barClosedAt: signal.barClosedAt.toISOString(),
+        checkedAt: signal.checkedAt.toISOString(),
       })),
     };
   });

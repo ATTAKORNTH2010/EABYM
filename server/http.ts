@@ -26,6 +26,16 @@ const DATABASE_REFUSALS: Record<string, string> = {
   trading_accounts_number_unique: 'เลขบัญชีเทรดนี้ลงทะเบียนกับโบรกเกอร์นี้อยู่แล้ว',
 };
 
+/** Not a database error itself: it lists the values sent, such as emails and password hashes */
+export function logFailure(what: string, error: unknown): void {
+  if (error instanceof DrizzleQueryError) {
+    const { code, message } = error.cause as DatabaseError;
+    console.error(`${what} failed:`, code, message, error.query);
+  } else {
+    console.error(`${what} failed:`, error);
+  }
+}
+
 export function toRefusal(request: Request, error: unknown): Refusal {
   if (error instanceof Refusal) return error;
   if (error instanceof z.ZodError) {
@@ -33,16 +43,12 @@ export function toRefusal(request: Request, error: unknown): Refusal {
     return new Refusal(400, path.length > 0 ? `${message} (${path.join('.')})` : message);
   }
 
-  const address = `${request.method} ${new URL(request.url).pathname}`;
   if (error instanceof DrizzleQueryError) {
-    const { code, constraint = '', message } = error.cause as DatabaseError;
+    const { code, constraint = '' } = error.cause as DatabaseError;
     if (constraint in DATABASE_REFUSALS) return new Refusal(409, DATABASE_REFUSALS[constraint]);
     if (code === '23503') return choiceIsGone(); // points at a row that does not exist
-    // Not the error itself: it lists the values sent, such as emails and password hashes
-    console.error(`${address} failed:`, code, message, error.query);
-  } else {
-    console.error(`${address} failed:`, error);
   }
+  logFailure(`${request.method} ${new URL(request.url).pathname}`, error);
   return new Refusal(500, 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง');
 }
 

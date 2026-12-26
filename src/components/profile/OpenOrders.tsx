@@ -1,10 +1,7 @@
 import React from 'react';
 import { formatMoment } from '../../format';
 import type { OpenOrder } from '../../types/api';
-import { formatMoney } from '../common/StatusBadge';
-
-const formatPrice = (price: number | null) =>
-  price === null ? '-' : price.toLocaleString('en-US', { maximumFractionDigits: 6 });
+import { formatMoney, formatPrice, SideBadge } from '../common/StatusBadge';
 
 export const OpenOrders: React.FC<{
   orders: OpenOrder[];
@@ -25,15 +22,7 @@ export const OpenOrders: React.FC<{
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="font-bold text-slate-900 dark:text-white">{order.symbol}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                    order.side === 'BUY'
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                  }`}
-                >
-                  {order.side}
-                </span>
+                <SideBadge side={order.side} />
                 <span className="font-mono-num text-slate-600 dark:text-slate-300">
                   {order.lot.toFixed(2)} @ {formatPrice(order.openPrice)}
                 </span>
