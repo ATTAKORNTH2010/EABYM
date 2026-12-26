@@ -1,7 +1,7 @@
 /**
  * When the running plans are checked. The schedules in vercel.json come round half an hour before a
- * bar closes, or up to a quarter of an hour later than that. They leave a message, which the queue
- * hands to api/plan-check.ts seconds after the close.
+ * bar closes, or up to a quarter of an hour later than that. They leave a message for every close of
+ * the next hour, which the queue hands to api/plan-check.ts seconds after it.
  */
 import { send } from '@vercel/queue';
 import { Schedules } from '@vercel/schedules';
@@ -23,17 +23,15 @@ export interface Clock {
   stop(timeframe: CheckedTimeframe): Promise<void>;
 }
 
-const MINUTE = 60_000;
-/** From the time of a schedule to the close that it is for */
-const AHEAD = 30 * MINUTE;
+const AN_HOUR = 60 * 60_000;
 /** Exness needs a moment to complete a bar */
 const SETTLES = 5_000;
 
 const scheduleOf = (timeframe: CheckedTimeframe) => `bars-${timeframe.toLowerCase()}`;
 
 /** A close gets one message, however often this is asked for */
-async function announce(timeframe: CheckedTimeframe, after: number, until: number): Promise<void> {
-  for (const closedAt of closesBetween(timeframe, after, until)) {
+async function announceHourAfter(moment: number, timeframe: CheckedTimeframe): Promise<void> {
+  for (const closedAt of closesBetween(timeframe, moment, moment + AN_HOUR)) {
     const message: ClosedBar = { timeframe, closedAt };
     await send('closed-bars', message, {
       idempotencyKey: `${timeframe}-${closedAt}`,
@@ -42,18 +40,17 @@ async function announce(timeframe: CheckedTimeframe, after: number, until: numbe
   }
 }
 
-/** Each time a schedule comes round */
+/** Each time a schedule comes round. What it is too late for is checked at once. */
 export async function onSchedule(name: string, scheduledAt: number): Promise<void> {
   const timeframe = CHECKED_TIMEFRAMES.find((each) => scheduleOf(each) === name);
   if (!timeframe) throw new Error(`No timeframe has the schedule ${name}`);
-  await announce(timeframe, scheduledAt + AHEAD - 1, scheduledAt + AHEAD);
+  await announceHourAfter(scheduledAt, timeframe);
 }
 
 const onVercel: Clock = {
   async start(timeframe) {
     await Schedules.enable({ name: scheduleOf(timeframe) });
-    // The schedule comes too late for the closes until then
-    await announce(timeframe, Date.now(), Date.now() + AHEAD + 5 * MINUTE);
+    await announceHourAfter(Date.now(), timeframe); // Its first round comes too late for some
   },
   async stop(timeframe) {
     await Schedules.disable({ name: scheduleOf(timeframe) });

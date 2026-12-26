@@ -33,12 +33,12 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-test('starting checks the closes that the schedule comes too late for', async () => {
+test('starting checks the closes of the next hour, without waiting for the schedule', async () => {
   mock.timers.enable({ apis: ['Date'], now: MONDAY + 10 * 60 * MINUTE + 7 * MINUTE });
   await clock.start('M15');
   const [enabled, ...messages] = asked;
   assert.match(String(enabled[0]), /^POST .*bars-m15.*\/enable/);
-  const closes = [15, 30].map((minute) => MONDAY + (600 + minute) * MINUTE);
+  const closes = [15, 30, 45, 60].map((minute) => MONDAY + (600 + minute) * MINUTE);
   assert.deepEqual(
     messages.map(([, ...message]) => message),
     closes.map((closedAt, i) => [`M15-${closedAt}`, (8 + 15 * i) * 60 + 5, { timeframe: 'M15', closedAt }])
@@ -51,7 +51,7 @@ test('starting checks the closes that the schedule comes too late for', async ()
   assert.match(String(asked[0][0]), /^POST .*bars-m15.*\/disable/);
 });
 
-test('every close has a schedule half an hour before it, on time or late', async () => {
+test('every close is announced well before it, even when all schedules are late', async () => {
   const { schedules, functions } = JSON.parse(readFileSync('vercel.json', 'utf8'));
   assert.deepEqual(Object.keys(schedules), CHECKED_TIMEFRAMES.map((timeframe) => `bars-${timeframe.toLowerCase()}`));
   assert.equal(functions['api/plan-check.ts'].experimentalTriggers[0].topic, 'closed-bars');
@@ -74,9 +74,10 @@ test('every close has a schedule half an hour before it, on time or late', async
       await onSchedule(name, time);
       mock.timers.reset();
     }
-    const closes = closesBetween(timeframe, MONDAY + 30 * MINUTE - 1, MONDAY + 7 * DAY + 30 * MINUTE - 1);
-    assert.deepEqual(asked.map(([, key]) => key), closes.map((closedAt) => `${timeframe}-${closedAt}`));
-    assert.ok(asked.every(([, , delay]) => delay === 15 * 60 + 5));
+    for (const closedAt of closesBetween(timeframe, MONDAY + 30 * MINUTE - 1, MONDAY + 7 * DAY)) {
+      const delays = asked.filter(([, key]) => key === `${timeframe}-${closedAt}`).map(([, , delay]) => delay);
+      assert.ok(Math.max(...(delays as number[])) >= 15 * 60 + 5, new Date(closedAt).toISOString());
+    }
   }
 });
 
