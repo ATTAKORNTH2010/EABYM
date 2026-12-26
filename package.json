@@ -12,6 +12,7 @@
     "db:seed": "tsx db/seed.ts",
     "db:test": "tsx --test db/database.test.ts",
     "api:test": "tsx --test \"server/*.test.ts\"",
+    "strategy:test": "tsx --test \"server/strategy/*.test.ts\"",
     "admin:create": "tsx server/create-admin.ts"
   },
   "dependencies": {

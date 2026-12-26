@@ -87,7 +87,7 @@
 |---|---|
 | BAY 01 ข้อมูล Plan & ตลาด | คอลัมน์ใน `master_plan_versions` |
 | BAY 02 แท่งเทียน, BAY 03 Price Action / MTF | `master_plan_versions.cockpit` |
-| BAY 04 Indicators | `master_plan_versions.indicators` |
+| BAY 04 Indicators | `master_plan_versions.indicators` ส่วนตัวจับจังหวะอยู่ใน `cockpit.trigger` |
 | BAY 05 Risk Gate | `cockpit` ส่วน Lot, ความเสี่ยงต่อไม้ และจำนวนออเดอร์อยู่ใน `default_lot`, `default_risk_percent`, `default_max_orders` |
 | HASH | `master_plan_versions.config_hash` |
 | ลบ Plan | `master_plans.archived_at` |

@@ -29,9 +29,13 @@ import {
   MTF_PROFILES,
   SL_RULE_OPTIONS,
   STRATEGY_STYLES,
+  TRIGGER_CODES,
   computePlanConfigHash,
   createDefaultCockpitPreset,
   instantiateIndicatorFromTemplate,
+  isTriggerOnly,
+  planProblems,
+  templateOf,
 } from '../../data/knowledgeLibrary';
 import type { AdminData, PlanInput } from '../../types/api';
 import type {
@@ -40,6 +44,7 @@ import type {
   MasterPlan,
   MtfProfile,
   SlRule,
+  TriggerCode,
 } from '../../types/trading';
 import { RiskBadge } from '../common/StatusBadge';
 
@@ -47,7 +52,14 @@ interface PlanDraft extends PlanInput {
   editingId: string | null; // null = Creating New Plan (Full Unfolded Flight Deck)
 }
 
+/** The values the Cockpit sets now. An older plan can also hold some that have moved or gone since. */
+function valuesNow<T extends object>(now: T, saved: T): T {
+  const names = Object.keys(now) as (keyof T)[];
+  return Object.fromEntries(names.map((name) => [name, saved[name]])) as T;
+}
+
 function planToDraft(plan: MasterPlan): PlanDraft {
+  const preset = createDefaultCockpitPreset();
   return {
     editingId: plan.id,
     name: plan.name,
@@ -65,20 +77,18 @@ function planToDraft(plan: MasterPlan): PlanDraft {
     defaultLot: plan.defaultLot,
     defaultRiskPercent: plan.defaultRiskPercent,
     defaultMaxOrders: plan.defaultMaxOrders,
-    indicators: plan.indicators.map((ind) => ({
-      ...ind,
-      params: ind.params.map((p) => ({ ...p })),
-    })),
+    indicators: plan.indicators.map((ind) => {
+      const now = templateOf(ind.code)?.params ?? ind.params;
+      return { ...ind, params: ind.params.filter(({ key }) => now.some((p) => p.key === key)) };
+    }),
     cockpit: plan.cockpit
       ? {
-          candlestick: {
-            ...plan.cockpit.candlestick,
-            patterns: [...plan.cockpit.candlestick.patterns],
-          },
-          priceAction: { ...plan.cockpit.priceAction },
-          dayTraderGate: { ...plan.cockpit.dayTraderGate },
+          candlestick: valuesNow(preset.candlestick, plan.cockpit.candlestick),
+          priceAction: valuesNow(preset.priceAction, plan.cockpit.priceAction),
+          dayTraderGate: valuesNow(preset.dayTraderGate, plan.cockpit.dayTraderGate),
+          trigger: plan.cockpit.trigger,
         }
-      : createDefaultCockpitPreset(),
+      : preset,
   };
 }
 
@@ -259,6 +269,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
   const isNewMode = draft.editingId === null;
 
   const configHash = useMemo(() => computePlanConfigHash(draft), [draft]);
+  const problems = useMemo(() => planProblems(draft), [draft]);
 
   const breakEvenPct = useMemo(() => {
     const r = draft.cockpit.dayTraderGate.minRewardRisk;
@@ -328,6 +339,14 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
     }
     if (draft.indicators.length === 0) {
       pushToast({ type: 'warning', title: 'กรุณาเพิ่มอย่างน้อย 1 Indicator เข้า Plan' });
+      return;
+    }
+    if (problems.length > 0) {
+      pushToast({
+        type: 'warning',
+        title: 'Plan นี้ยังเปิดออเดอร์ไม่ได้ จึงยังไม่บันทึก',
+        description: problems[0],
+      });
       return;
     }
 
@@ -409,6 +428,40 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
     }));
   };
 
+  const isOn = (code: string) => draft.indicators.some((ind) => ind.code === code && ind.enabled);
+
+  /** For the modules with a BAY of their own, which a plan does not always have */
+  const toggleModule = (code: string) => {
+    const installed = draft.indicators.find((ind) => ind.code === code);
+    if (installed) updateDraftIndicator(installed.id, (x) => ({ ...x, enabled: !x.enabled }));
+    else addIndicatorToPlan(templateOf(code)!.id);
+  };
+
+  /** Also switches it on, and those that cannot be one of its filters off */
+  const chooseTrigger = (trigger: TriggerCode) => {
+    setDraft((prev) => {
+      const installed = prev.indicators.some((ind) => ind.code === trigger);
+      const added = installed ? [] : [instantiateIndicatorFromTemplate(templateOf(trigger)!)];
+      return {
+        ...prev,
+        cockpit: { ...prev.cockpit, trigger },
+        indicators: [...prev.indicators, ...added].map((ind) => {
+          if (ind.code === trigger) return { ...ind, category: 'core', enabled: true };
+          return isTriggerOnly(ind.code) ? { ...ind, enabled: false } : ind;
+        }),
+      };
+    });
+  };
+
+  const { trigger } = draft.cockpit;
+  /** What has to be true for a BUY, the trigger first */
+  const buyRules = [
+    { code: trigger, rule: trigger && templateOf(trigger)?.opens },
+    ...draft.indicators
+      .filter((ind) => ind.enabled && ind.code !== trigger)
+      .map(({ code }) => ({ code, rule: templateOf(code)?.passes })),
+  ].filter(({ rule }) => rule);
+  const slRule = SL_RULE_OPTIONS.find((rule) => rule.id === draft.cockpit.dayTraderGate.slRule);
   const mtfProfileMeta = MTF_PROFILES[draft.cockpit.priceAction.mtfProfile];
   const filteredLibrary = KNOWLEDGE_INDICATOR_LIBRARY.filter(
     (item) => libFilter === 'all' || item.source === libFilter
@@ -902,19 +955,8 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
             </div>
             <div className="w-48">
               <CockpitToggle
-                checked={draft.cockpit.candlestick.enabled}
-                onChange={() =>
-                  setDraft((p) => ({
-                    ...p,
-                    cockpit: {
-                      ...p.cockpit,
-                      candlestick: {
-                        ...p.cockpit.candlestick,
-                        enabled: !p.cockpit.candlestick.enabled,
-                      },
-                    },
-                  }))
-                }
+                checked={isOn('CANDLE')}
+                onChange={() => toggleModule('CANDLE')}
                 label="CANDLE ENGINE"
                 accent="amber"
               />
@@ -1229,19 +1271,8 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
             </div>
             <div className="w-48">
               <CockpitToggle
-                checked={draft.cockpit.priceAction.enabled}
-                onChange={() =>
-                  setDraft((p) => ({
-                    ...p,
-                    cockpit: {
-                      ...p.cockpit,
-                      priceAction: {
-                        ...p.cockpit.priceAction,
-                        enabled: !p.cockpit.priceAction.enabled,
-                      },
-                    },
-                  }))
-                }
+                checked={isOn('PA_MTF')}
+                onChange={() => toggleModule('PA_MTF')}
                 label="PA / MTF ENGINE"
                 accent="cyan"
               />
@@ -1329,7 +1360,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                 }))
               }
               label="Engulfing @ Zone"
-              sublabel="ตามเทรนด์ใหญ่ (B4.2)"
+              sublabel="กลืนแท่งก่อนที่แนวรับ/ต้าน (B4.2)"
               accent="cyan"
             />
             <CockpitToggle
@@ -1365,12 +1396,12 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                 }))
               }
               label="Range Mode (Sideway)"
-              sublabel="เล่นในกรอบขอบล่าง/บน (B2.3)"
+              sublabel="ยังไม่มีผลกับการเปิดออเดอร์"
               accent="amber"
             />
           </div>
 
-          {/* All 9 Structure / S/R / BOS Sliders (KB B11.2) */}
+          {/* All 11 Structure / S/R / BOS Sliders (KB B11.2) */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <CockpitSlider
               label="MTF Buy ขั้นต่ำ"
@@ -1516,8 +1547,43 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               }
             />
             <CockpitSlider
+              label="จุดสัมผัสขั้นต่ำในโซน"
+              code="minTouches"
+              value={draft.cockpit.priceAction.minTouches}
+              min={2}
+              max={5}
+              step={1}
+              onChange={(v) =>
+                setDraft((p) => ({
+                  ...p,
+                  cockpit: {
+                    ...p.cockpit,
+                    priceAction: { ...p.cockpit.priceAction, minTouches: v },
+                  },
+                }))
+              }
+            />
+            <CockpitSlider
+              label="ระยะถือว่าถึงโซน"
+              code="nearZoneAtr"
+              value={draft.cockpit.priceAction.nearZoneAtr}
+              min={0.1}
+              max={1.0}
+              step={0.1}
+              unit="x"
+              onChange={(v) =>
+                setDraft((p) => ({
+                  ...p,
+                  cockpit: {
+                    ...p.cockpit,
+                    priceAction: { ...p.cockpit.priceAction, nearZoneAtr: v },
+                  },
+                }))
+              }
+            />
+            <CockpitSlider
               label="หน้ารอ BOS (แท่ง)"
-              code="triggerWindowBars"
+              code="triggerWindowBars (ยังไม่มีผล)"
               value={draft.cockpit.priceAction.triggerWindowBars}
               min={1}
               max={30}
@@ -1565,6 +1631,74 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                 {src === 'all' ? 'ทั้งหมด' : src}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* What opens an order */}
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-amber-500/30 bg-slate-950/75 p-3 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <label htmlFor="cockpit-trigger" className="text-[11px] font-semibold text-slate-300">
+              ตัวจับจังหวะ (เลือก 1 ตัว)
+            </label>
+            <select
+              id="cockpit-trigger"
+              value={trigger ?? ''}
+              onChange={(e) => chooseTrigger(e.target.value as TriggerCode)}
+              className="mt-1.5 w-full rounded-xl border border-amber-500/40 bg-slate-900 px-3 py-2 text-xs font-semibold text-white focus:outline-none"
+            >
+              {!trigger && <option value="">ยังไม่ได้เลือก</option>}
+              {TRIGGER_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {code} · {templateOf(code)?.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+              ตัวนี้บอกว่าจะเปิดออเดอร์เมื่อไร Indicator ตัวอื่นที่เปิดไว้เป็นตัวกรอง
+              ต้องผ่านครบทุกตัวในแท่งเดียวกัน
+            </p>
+          </div>
+
+          <div className="space-y-2 text-xs leading-relaxed text-slate-300 lg:col-span-8">
+            {trigger && (
+              <>
+                <p className="font-bold text-white">Plan นี้เปิด BUY เมื่อแท่ง {draft.timeframe} ปิด และ</p>
+                <ul className="space-y-1">
+                  {buyRules.map(({ code, rule }) => (
+                    <li key={code} className="flex items-start gap-2">
+                      <span
+                        className={`font-mono-num shrink-0 rounded px-1.5 text-[10px] font-bold ${
+                          code === trigger
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-sky-500/20 text-sky-300'
+                        }`}
+                      >
+                        {code}
+                      </span>
+                      {rule}
+                    </li>
+                  ))}
+                </ul>
+                <p>SELL ใช้กฎเดียวกันแบบกลับด้าน</p>
+                <p>
+                  {slRule?.detail} แล้ววาง TP ห่างจากราคาเข้า{' '}
+                  {draft.cockpit.dayTraderGate.minRewardRisk} เท่าของระยะ SL
+                </p>
+                <p className="text-slate-400">
+                  ตอนนี้ระบบยังไม่ส่งออเดอร์ กฎนี้จะมีผลเมื่อเปิดระบบเทรดแล้ว
+                </p>
+              </>
+            )}
+            {problems.length > 0 && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-rose-200">
+                <p className="font-bold">ต้องแก้ก่อนบันทึก</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {problems.map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1696,6 +1830,12 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                 </div>
               </div>
 
+              {templateOf(ind.code)?.setIn && (
+                <p className="mt-2.5 text-[11px] text-slate-400">
+                  ปรับค่าของตัวนี้ใน {templateOf(ind.code)?.setIn}
+                </p>
+              )}
+
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {ind.params.map((param) => (
                   <CockpitSlider
@@ -1766,14 +1906,17 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
             >
               {SL_RULE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
+                <option
+                  key={opt.id}
+                  value={opt.id}
+                  disabled={trigger && opt.triggers && !opt.triggers.includes(trigger)}
+                >
                   {opt.label}
+                  {opt.triggers && ` (ใช้กับ ${opt.triggers.join(', ')})`}
                 </option>
               ))}
             </select>
-            <p className="mt-1.5 text-[10px] text-slate-400">
-              {SL_RULE_OPTIONS.find((o) => o.id === draft.cockpit.dayTraderGate.slRule)?.detail}
-            </p>
+            <p className="mt-1.5 text-[10px] text-slate-400">{slRule?.detail}</p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
@@ -1802,8 +1945,8 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                 </option>
               ))}
             </select>
-            <p className="mt-1.5 text-[10px] text-slate-400">
-              อ้างอิงเวลา Server โบรกเกอร์ เพื่อเลี่ยง Spread ถ่างช่วงพักตลาด/Rollover
+            <p className="mt-1.5 text-[10px] text-amber-300">
+              ยังไม่มีผล: ออเดอร์จะเปิดอยู่จนกว่าราคาจะชน SL หรือ TP
             </p>
           </div>
         </div>
@@ -1811,7 +1954,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
         {/* All 7 Risk Gate Sliders */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <CockpitSlider
-            label="R:R ขั้นต่ำ (Exit Planner)"
+            label="TP เป็นกี่เท่าของ SL (R:R)"
             code="minRewardRisk"
             value={draft.cockpit.dayTraderGate.minRewardRisk}
             min={1.0}
@@ -1934,7 +2077,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               }))
             }
             label="ห้ามขยับ SL ออก"
-            sublabel="Trailing ลดเสี่ยงเท่านั้น"
+            sublabel="ยังไม่มี Trailing SL อยู่ที่เดิม"
             accent="emerald"
           />
           <CockpitToggle
@@ -1970,7 +2113,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               }))
             }
             label="Once Per Session"
-            sublabel="กันสัญญาณเดิมเปิดซ้ำ"
+            sublabel="ORB เข้าได้ครั้งเดียวต่อช่วงตลาด"
             accent="cyan"
           />
           <CockpitToggle
@@ -1997,6 +2140,15 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
           <span className="font-mono-num hidden rounded bg-slate-800 px-2 py-0.5 text-[10px] text-sky-300 sm:inline">
             {configHash}
           </span>
+          {problems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => scrollToBay('cockpit-bay-04')}
+              className="shrink-0 rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-200"
+            >
+              ต้องแก้ {problems.length} จุด
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

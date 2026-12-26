@@ -485,8 +485,9 @@ export const MASTER_PLANS: MasterPlan[] = [
     cockpit: createDefaultCockpitPreset({
       mtfProfile: 'scalping',
       minRewardRisk: 1.8,
-      slRule: 'invalidation_atr',
+      slRule: 'atr_multiple',
       flatBy: 'pre_rollover',
+      trigger: 'EMA',
     }),
     indicators: [
       {
@@ -724,6 +725,7 @@ export const MASTER_PLANS: MasterPlan[] = [
       minRewardRisk: 2.0,
       slRule: 'swing_hl',
       flatBy: 'friday_close',
+      trigger: 'EMA',
     }),
     indicators: [
       {
@@ -881,8 +883,9 @@ export const MASTER_PLANS: MasterPlan[] = [
       mtfProfile: 'standard',
       rangeMode: true,
       minRewardRisk: 1.5,
-      slRule: 'opposite_range',
+      slRule: 'atr_multiple',
       flatBy: 'none',
+      trigger: 'BB',
     }),
     indicators: [
       {
@@ -981,8 +984,21 @@ export const MASTER_PLANS: MasterPlan[] = [
       minRewardRisk: 2.0,
       slRule: 'opposite_range',
       flatBy: 'pre_daily_break',
+      trigger: 'ORB',
     }),
     indicators: [
+      {
+        id: 'ind-orb',
+        code: 'ORB',
+        name: 'Opening-Range Breakout',
+        description: 'เข้าเมื่อแท่งแรกปิดทะลุกรอบช่วงเปิดตลาดลอนดอนหรือนิวยอร์ก',
+        category: 'core',
+        enabled: true,
+        defaultEnabled: true,
+        params: [
+          { key: 'orbMinutes', label: 'ระยะกรอบเปิดตลาด (นาที)', value: 30, defaultValue: 30, min: 15, max: 60, step: 15, unit: 'm' },
+        ],
+      },
       {
         id: 'ind-atr',
         code: 'ATR',

@@ -135,8 +135,19 @@ export type SlRule = 'invalidation_atr' | 'swing_hl' | 'opposite_range' | 'atr_m
 
 export type FlatByRule = 'none' | 'pre_daily_break' | 'pre_rollover' | 'friday_close';
 
+/** The codes of the indicators that can open an order */
+export type TriggerCode =
+  | 'CANDLE'
+  | 'PA_MTF'
+  | 'SR_ZONE'
+  | 'ORB'
+  | 'EMA'
+  | 'MACD'
+  | 'RSI'
+  | 'STOCH'
+  | 'BB';
+
 export interface CandlestickRuleConfig {
-  enabled: boolean;
   patterns: string[];
   confirmBars: number;
   minRangeAtr: number;
@@ -152,7 +163,6 @@ export interface CandlestickRuleConfig {
 }
 
 export interface PriceActionRuleConfig {
-  enabled: boolean;
   mtfProfile: MtfProfile;
   mtfBuyMin: number;
   mtfSellMax: number;
@@ -174,6 +184,7 @@ export interface PriceActionRuleConfig {
 }
 
 export interface DayTraderGateConfig {
+  /** The take profit is this many times as far away as the stop loss */
   minRewardRisk: number;
   slRule: SlRule;
   trailingOnlyReduceRisk: boolean;
@@ -190,6 +201,8 @@ export interface PlanCockpitPreset {
   candlestick: CandlestickRuleConfig;
   priceAction: PriceActionRuleConfig;
   dayTraderGate: DayTraderGateConfig;
+  /** The indicator that opens orders. Older plans have none, and cannot trade until an Admin picks one. */
+  trigger?: TriggerCode;
 }
 
 export interface MasterPlan {
