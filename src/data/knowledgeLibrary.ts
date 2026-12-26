@@ -1,3 +1,4 @@
+import type { PlanInput } from '../types/api';
 import type {
   FlatByRule,
   IndicatorConfig,
@@ -5,6 +6,7 @@ import type {
   MtfProfile,
   PlanCockpitPreset,
   SlRule,
+  TriggerCode,
 } from '../types/trading';
 
 export const AVAILABLE_SYMBOLS = [
@@ -181,26 +183,35 @@ export const MTF_PROFILES: Record<
   },
 };
 
-export const SL_RULE_OPTIONS: { id: SlRule; label: string; detail: string }[] = [
+/** `triggers` are the only ones the rule works with: the others have no such price to put the SL at */
+export const SL_RULE_OPTIONS: {
+  id: SlRule;
+  label: string;
+  detail: string;
+  triggers?: TriggerCode[];
+}[] = [
   {
     id: 'invalidation_atr',
     label: 'Invalidation + ATR Buffer',
     detail: 'วาง SL เลยจุดทำลายรูปแบบแท่งเทียน + slBufferAtr × ATR',
+    triggers: ['CANDLE', 'SR_ZONE'],
   },
   {
     id: 'swing_hl',
     label: 'Swing High / Low + Buffer',
-    detail: 'วาง SL เลยจุดต่ำสุดขาย่อ / สูงสุดขาดีดล่าสุดตาม Market Structure',
+    detail:
+      'วาง SL เลยจุดต่ำสุดขาย่อ / สูงสุดขาดีดล่าสุดตาม Market Structure + slBufferAtr × ATR',
   },
   {
     id: 'opposite_range',
-    label: 'Opposite Range / Mid ORB',
-    detail: 'วาง SL ที่กึ่งกลางหรือฝั่งตรงข้ามของกรอบ Opening Range / Box',
+    label: 'Opposite Range',
+    detail: 'วาง SL ที่ฝั่งตรงข้ามของกรอบ Opening Range',
+    triggers: ['ORB'],
   },
   {
     id: 'atr_multiple',
     label: 'ATR Dynamic Multiple',
-    detail: 'คำนวณระยะ SL อัตโนมัติตามค่า ATR × Multiplier',
+    detail: 'วาง SL ห่างจากราคาปิดของแท่งสัญญาณ ATR × Multiplier ของ ATR ใน BAY 04',
   },
 ];
 
@@ -218,8 +229,27 @@ export interface KnowledgeIndicatorTemplate {
   source: 'Basic-Trade' | 'Day-Trader' | 'Classic';
   description: string;
   defaultCategory: 'core' | 'addon';
+  /** When it opens a BUY, as the trigger of a plan. A SELL is the same upside down. */
+  opens?: string;
+  /** What lets a BUY of another trigger pass */
+  passes?: string;
+  /** Where the Cockpit sets it, if not on the indicator itself */
+  setIn?: 'BAY 02' | 'BAY 03';
   params: IndicatorConfig['params'];
 }
+
+/** The indicators that can open an order */
+export const TRIGGER_CODES = [
+  'CANDLE',
+  'PA_MTF',
+  'SR_ZONE',
+  'ORB',
+  'EMA',
+  'MACD',
+  'RSI',
+  'STOCH',
+  'BB',
+] as const satisfies TriggerCode[];
 
 /** Master Indicator Library combining ./Basic-Trade, ./day-trader-skill, and Classic indicators */
 export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
@@ -231,51 +261,9 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     description:
       'สแกนแท่งปิด (shift 1) ตรวจรูปแบบ 3→2→1 แท่ง พร้อมตัวกรองขนาด ATR, Tick Volume และแท่งยืนยัน',
     defaultCategory: 'core',
-    params: [
-      {
-        key: 'confirmBars',
-        label: 'แท่งรอยืนยัน (confirmBars)',
-        value: 1,
-        defaultValue: 1,
-        min: 0,
-        max: 2,
-        step: 1,
-        recommendedRange: [1, 1],
-      },
-      {
-        key: 'minRangeAtr',
-        label: 'ขนาดแท่งขั้นต่ำ (× ATR)',
-        value: 0.8,
-        defaultValue: 0.8,
-        min: 0.5,
-        max: 1.5,
-        step: 0.1,
-        unit: 'x',
-        recommendedRange: [0.7, 1.0],
-      },
-      {
-        key: 'volMult',
-        label: 'Tick Volume (× Avg20)',
-        value: 1.2,
-        defaultValue: 1.2,
-        min: 1.0,
-        max: 2.0,
-        step: 0.1,
-        unit: 'x',
-        recommendedRange: [1.1, 1.5],
-      },
-      {
-        key: 'slBufferAtr',
-        label: 'SL Buffer (× ATR)',
-        value: 0.3,
-        defaultValue: 0.3,
-        min: 0.1,
-        max: 1.0,
-        step: 0.1,
-        unit: 'x',
-        recommendedRange: [0.2, 0.5],
-      },
-    ],
+    opens: 'เกิดรูปแบบขาขึ้นที่เลือกไว้ มีแท่งยืนยัน และคะแนนถึงเกณฑ์',
+    setIn: 'BAY 02',
+    params: [],
   },
   {
     id: 'ind-pa-mtf',
@@ -285,49 +273,10 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     description:
       'อ่านโครงสร้าง HH/HL/LH/LL, คำนวณคะแนนทิศหลาย TF และยืนยัน BOS พร้อมเตือน CHoCH สวนทาง',
     defaultCategory: 'core',
-    params: [
-      {
-        key: 'swingStrength',
-        label: 'Swing Fractal (k แท่ง)',
-        value: 2,
-        defaultValue: 2,
-        min: 1,
-        max: 10,
-        step: 1,
-        recommendedRange: [2, 4],
-      },
-      {
-        key: 'mtfBuyMin',
-        label: 'เกณฑ์คะแนน MTF ขั้นต่ำ',
-        value: 40,
-        defaultValue: 40,
-        min: 20,
-        max: 80,
-        step: 5,
-        recommendedRange: [40, 60],
-      },
-      {
-        key: 'bosBufferAtr',
-        label: 'BOS/CHoCH Buffer (× ATR)',
-        value: 0.1,
-        defaultValue: 0.1,
-        min: 0,
-        max: 0.5,
-        step: 0.05,
-        unit: 'x',
-        recommendedRange: [0.05, 0.2],
-      },
-      {
-        key: 'triggerWindowBars',
-        label: 'หน้าต่างรอ BOS (แท่ง)',
-        value: 8,
-        defaultValue: 8,
-        min: 1,
-        max: 30,
-        step: 1,
-        recommendedRange: [5, 12],
-      },
-    ],
+    opens: 'แท่งปิดทะลุยอดล่าสุดในขาขึ้น (BOS) และคะแนนหลาย TF ถึงเกณฑ์',
+    passes: 'คะแนนหลาย TF ถึงเกณฑ์ และขาขึ้นยังไม่เสียโครงสร้าง (CHoCH)',
+    setIn: 'BAY 03',
+    params: [],
   },
   {
     id: 'ind-sr-zone',
@@ -336,47 +285,10 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Basic-Trade',
     description: 'หาโซนแนวรับ/แนวต้านจาก Swing ซ้ำ ≥ 2 จุด กรองเข้าเฉพาะเมื่อราคาถึงโซน',
     defaultCategory: 'addon',
-    params: [
-      {
-        key: 'srLookback',
-        label: 'แท่งย้อนหลังหาโซน (Lookback)',
-        value: 200,
-        defaultValue: 200,
-        min: 50,
-        max: 500,
-        step: 10,
-        recommendedRange: [150, 300],
-      },
-      {
-        key: 'zoneWidthAtr',
-        label: 'ความกว้างโซน (× ATR)',
-        value: 0.5,
-        defaultValue: 0.5,
-        min: 0.1,
-        max: 1.0,
-        step: 0.05,
-        unit: 'x',
-      },
-      {
-        key: 'minTouches',
-        label: 'จุดสัมผัสขั้นต่ำในโซน',
-        value: 2,
-        defaultValue: 2,
-        min: 2,
-        max: 5,
-        step: 1,
-      },
-      {
-        key: 'nearZoneAtr',
-        label: 'ระยะถือว่าถึงโซน (× ATR)',
-        value: 0.5,
-        defaultValue: 0.5,
-        min: 0.1,
-        max: 1.0,
-        step: 0.1,
-        unit: 'x',
-      },
-    ],
+    opens: 'เกิด Pin Bar, Engulfing หรือ Inside Bar ที่เปิดไว้ ตรงแนวรับ',
+    passes: 'ราคาอยู่ใกล้แนวรับ',
+    setIn: 'BAY 03',
+    params: [],
   },
   {
     id: 'ind-orb',
@@ -386,6 +298,7 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     description:
       'กำหนดกรอบ Opening Range ช่วงเปิดตลาด London/NY เข้าเมื่อแท่งแรกปิดทะลุกรอบ (1 ครั้ง/session)',
     defaultCategory: 'addon',
+    opens: 'แท่งแรกที่ปิดเหนือกรอบช่วงเปิดตลาด London หรือ New York (ใช้กับ M5 และ M15)',
     params: [
       {
         key: 'orbMinutes',
@@ -398,17 +311,6 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
         unit: 'm',
         recommendedRange: [15, 30],
       },
-      {
-        key: 'minRewardRisk',
-        label: 'R:R ขั้นต่ำ (Exit Planner)',
-        value: 2.0,
-        defaultValue: 2.0,
-        min: 1.0,
-        max: 5.0,
-        step: 0.5,
-        unit: 'R',
-        recommendedRange: [1.5, 3.0],
-      },
     ],
   },
   {
@@ -418,6 +320,8 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'เส้นค่าเฉลี่ยเคลื่อนที่สำหรับยืนยันทิศทางเทรนด์หลักและจุดเข้าออเดอร์',
     defaultCategory: 'core',
+    opens: 'เส้นเร็วตัดขึ้นเหนือเส้นช้า',
+    passes: 'เส้นเร็วอยู่เหนือเส้นช้า',
     params: [
       {
         key: 'fastPeriod',
@@ -448,6 +352,8 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'กรองภาวะ Overbought / Oversold เพื่อลดโอกาสเข้าออเดอร์ปลายเทรนด์',
     defaultCategory: 'core',
+    opens: 'RSI กลับขึ้นเหนือ Oversold',
+    passes: 'RSI ยังต่ำกว่า Overbought',
     params: [
       {
         key: 'period',
@@ -484,9 +390,9 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
   {
     id: 'ind-atr',
     code: 'ATR',
-    name: 'ATR Dynamic SL / Trailing',
+    name: 'ATR Dynamic SL',
     source: 'Classic',
-    description: 'ปรับระยะ Stop Loss และ Trailing Stop ตามความผันผวนจริง (ขยับเฉพาะทางลดความเสี่ยง)',
+    description: 'วัดความผันผวนจริงเพื่อใช้คิดระยะ Stop Loss ไม่บอกทิศ',
     defaultCategory: 'core',
     params: [
       {
@@ -519,6 +425,7 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'หลีกเลี่ยงการเปิดออเดอร์ช่วงตลาด Sideway ที่ไม่มีแรงเทรนด์',
     defaultCategory: 'addon',
+    passes: 'ADX ถึงขั้นต่ำ (เกณฑ์เดียวกันทั้ง BUY และ SELL)',
     params: [
       {
         key: 'period',
@@ -548,6 +455,8 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'ระบุกรอบความผันผวนบีบตัวหรือจุดกลับตัวบริเวณขอบกรอบ',
     defaultCategory: 'addon',
+    opens: 'ราคาปิดกลับเข้ากรอบจากใต้ขอบล่าง',
+    passes: 'ราคาปิดไม่เกินขอบบน',
     params: [
       {
         key: 'period',
@@ -577,6 +486,8 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'ยืนยันทิศทางโมเมนตัมด้วยเส้น Signal และ Histogram ฝั่งเดียวกับสัญญาณหลัก',
     defaultCategory: 'addon',
+    opens: 'เส้น MACD ตัดขึ้นเหนือ Signal',
+    passes: 'เส้น MACD อยู่เหนือ Signal',
     params: [
       { key: 'fast', label: 'Fast EMA', value: 12, defaultValue: 12, min: 6, max: 20, step: 1 },
       { key: 'slow', label: 'Slow EMA', value: 26, defaultValue: 26, min: 18, max: 40, step: 1 },
@@ -590,12 +501,23 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     source: 'Classic',
     description: 'รอเส้น %K ตัด %D เพื่อยืนยันจุดกลับตัวระยะสั้น',
     defaultCategory: 'addon',
+    opens: '%K ตัดขึ้นเหนือ %D โดยยังต่ำกว่า 20',
+    passes: '%K อยู่เหนือ %D',
     params: [
       { key: 'kPeriod', label: '%K Period', value: 14, defaultValue: 14, min: 5, max: 21, step: 1 },
       { key: 'dPeriod', label: '%D Period', value: 3, defaultValue: 3, min: 2, max: 9, step: 1 },
     ],
   },
 ];
+
+export const templateOf = (code: string) =>
+  KNOWLEDGE_INDICATOR_LIBRARY.find((template) => template.code === code);
+
+/** CANDLE and ORB: a signal on one bar, which leaves nothing to check while another one opens orders */
+export function isTriggerOnly(code: string): boolean {
+  const template = templateOf(code);
+  return Boolean(template?.opens && !template.passes);
+}
 
 export function createDefaultCockpitPreset(
   overrides?: Partial<{
@@ -605,11 +527,11 @@ export function createDefaultCockpitPreset(
     slRule: SlRule;
     flatBy: FlatByRule;
     patterns: string[];
+    trigger: TriggerCode;
   }>
 ): PlanCockpitPreset {
   return {
     candlestick: {
-      enabled: true,
       patterns: overrides?.patterns ?? [
         'hammer',
         'shooting_star',
@@ -631,7 +553,6 @@ export function createDefaultCockpitPreset(
       minConfidenceScore: 3,
     },
     priceAction: {
-      enabled: true,
       mtfProfile: overrides?.mtfProfile ?? 'standard',
       mtfBuyMin: 40,
       mtfSellMax: -40,
@@ -663,6 +584,7 @@ export function createDefaultCockpitPreset(
       closedBarOnly: true,
       flatBy: overrides?.flatBy ?? 'pre_rollover',
     },
+    trigger: overrides?.trigger ?? 'CANDLE',
   };
 }
 
@@ -681,6 +603,71 @@ export function instantiateIndicatorFromTemplate(
     defaultEnabled: enabled,
     params: tpl.params.map((p) => ({ ...p })),
   };
+}
+
+/**
+ * Why a plan cannot open orders, in the order an Admin would fix it. The Cockpit and the API refuse
+ * to save a plan with any of these. An account checks again before it starts, because a customer can
+ * switch indicators off, and because plans from before the trigger do not have one.
+ */
+export function planProblems({
+  timeframe,
+  indicators,
+  cockpit,
+}: Pick<PlanInput, 'timeframe' | 'indicators' | 'cockpit'>): string[] {
+  const { trigger, candlestick, priceAction, dayTraderGate } = cockpit;
+  const on = new Map(indicators.filter(({ enabled }) => enabled).map((ind) => [ind.code, ind]));
+  const valueOf = (code: string, key: string) =>
+    on.get(code)?.params.find((param) => param.key === key)?.value ?? NaN;
+  const problems: string[] = [];
+
+  if (!trigger) {
+    problems.push('ยังไม่ได้เลือกตัวจับจังหวะ (BAY 04)');
+  } else if (!on.has(trigger)) {
+    problems.push(`ตัวจับจังหวะ ${trigger} ปิดอยู่หรือไม่ได้อยู่ใน Plan (BAY 04)`);
+  }
+
+  for (const { code, params } of on.values()) {
+    const template = templateOf(code);
+    const missing = template?.params.find(({ key }) => !params.some((param) => param.key === key));
+    if (!template) {
+      problems.push(`ระบบยังคำนวณ ${code} ไม่ได้ ให้ปิดหรือถอดออก (BAY 04)`);
+    } else if (missing) {
+      problems.push(`${code} ไม่มีค่า ${missing.label} ให้ถอดออกแล้วเพิ่มใหม่ (BAY 04)`);
+    } else if (trigger && code !== trigger && isTriggerOnly(code)) {
+      problems.push(`${code} ใช้เป็นตัวกรองไม่ได้ ให้ปิดไว้หรือเลือกเป็นตัวจับจังหวะ (BAY 04)`);
+    }
+  }
+  if (valueOf('EMA', 'fastPeriod') >= valueOf('EMA', 'slowPeriod')) {
+    problems.push('EMA: เส้นเร็วต้องใช้จำนวนแท่งน้อยกว่าเส้นช้า (BAY 04)');
+  }
+  if (valueOf('MACD', 'fast') >= valueOf('MACD', 'slow')) {
+    problems.push('MACD: Fast EMA ต้องใช้จำนวนแท่งน้อยกว่า Slow EMA (BAY 04)');
+  }
+
+  if (trigger === 'CANDLE' && candlestick.patterns.length === 0) {
+    problems.push('CANDLE: ยังไม่ได้เลือกรูปแบบแท่งเทียน (BAY 02)');
+  }
+  const { pinBarEnabled, engulfingAtZoneEnabled, insideBarEnabled } = priceAction;
+  if (trigger === 'SR_ZONE' && !pinBarEnabled && !engulfingAtZoneEnabled && !insideBarEnabled) {
+    problems.push('SR_ZONE: ให้เปิด Pin Bar, Engulfing หรือ Inside Bar อย่างน้อยหนึ่งแบบ (BAY 03)');
+  }
+  if (trigger === 'ORB') {
+    if (timeframe !== 'M5' && timeframe !== 'M15') {
+      problems.push('ORB ใช้ได้กับ M5 และ M15 เท่านั้น (BAY 01)');
+    } else if (timeframe === 'M15' && valueOf('ORB', 'orbMinutes') % 15 > 0) {
+      problems.push('ORB: กรอบเปิดตลาดต้องหารด้วย 15 นาทีลงตัวเมื่อใช้ M15 (BAY 04)');
+    }
+  }
+
+  const slRule = SL_RULE_OPTIONS.find(({ id }) => id === dayTraderGate.slRule)!;
+  if (trigger && slRule.triggers && !slRule.triggers.includes(trigger)) {
+    problems.push(`กฎ SL แบบ ${slRule.label} ใช้กับตัวจับจังหวะ ${trigger} ไม่ได้ (BAY 05)`);
+  }
+  if (slRule.id === 'atr_multiple' && !on.has('ATR')) {
+    problems.push(`กฎ SL แบบ ${slRule.label} ต้องเปิด ATR (BAY 04)`);
+  }
+  return problems;
 }
 
 /**

@@ -15,6 +15,8 @@ import {
   AVAILABLE_TIMEFRAMES,
   CANDLESTICK_PATTERNS,
   computePlanConfigHash,
+  planProblems,
+  TRIGGER_CODES,
 } from '../src/data/knowledgeLibrary.js';
 import { riskGuardOfPlan } from '../src/data/riskGuard.js';
 import type { PlanInput } from '../src/types/api.js';
@@ -58,7 +60,6 @@ const Indicator = z
 // them in the order of createDefaultCockpitPreset().
 const Cockpit = z.object({
   candlestick: z.object({
-    enabled: z.boolean(),
     patterns: z.array(z.enum(CANDLESTICK_PATTERNS.map((pattern) => pattern.id))),
     confirmBars: whole(0, 2),
     minRangeAtr: between(0.5, 1.5),
@@ -73,7 +74,6 @@ const Cockpit = z.object({
     minConfidenceScore: whole(1, 5),
   }),
   priceAction: z.object({
-    enabled: z.boolean(),
     mtfProfile: z.enum(['standard', 'scalping', 'swing']),
     mtfBuyMin: between(0, 100),
     mtfSellMax: between(-100, 0),
@@ -105,27 +105,32 @@ const Cockpit = z.object({
     closedBarOnly: z.boolean(),
     flatBy: z.enum(['none', 'pre_daily_break', 'pre_rollover', 'friday_close']),
   }),
+  trigger: z.enum(TRIGGER_CODES).optional(), // planProblems() says it when there is none
 });
 
-export const Plan = z.object({
-  name: text(120),
-  subtitle: text(200),
-  masterName: text(120),
-  masterBadge: text(60),
-  version: text(20),
-  riskLevel: z.enum(['low', 'medium', 'high']),
-  symbols: z.array(z.enum(AVAILABLE_SYMBOLS)).min(1),
-  timeframe: z.enum(AVAILABLE_TIMEFRAMES),
-  style: text(60),
-  monthlyReturnRange: text(40),
-  minCapitalUsd: between(0, 1_000_000_000),
-  description: text(2000),
-  defaultLot: between(0.01, 1),
-  defaultRiskPercent: between(0.5, 5),
-  defaultMaxOrders: whole(1, 10),
-  indicators: z.array(Indicator).min(1),
-  cockpit: Cockpit,
-}) satisfies z.ZodType<PlanInput>;
+export const Plan = z
+  .object({
+    name: text(120),
+    subtitle: text(200),
+    masterName: text(120),
+    masterBadge: text(60),
+    version: text(20),
+    riskLevel: z.enum(['low', 'medium', 'high']),
+    symbols: z.array(z.enum(AVAILABLE_SYMBOLS)).min(1),
+    timeframe: z.enum(AVAILABLE_TIMEFRAMES),
+    style: text(60),
+    monthlyReturnRange: text(40),
+    minCapitalUsd: between(0, 1_000_000_000),
+    description: text(2000),
+    defaultLot: between(0.01, 1),
+    defaultRiskPercent: between(0.5, 5),
+    defaultMaxOrders: whole(1, 10),
+    indicators: z.array(Indicator).min(1),
+    cockpit: Cockpit,
+  })
+  .superRefine((plan, { addIssue }) => {
+    for (const message of planProblems(plan)) addIssue(message);
+  }) satisfies z.ZodType<PlanInput>;
 
 /** A page can still show a plan that somebody else has just deleted */
 export async function refuseDeleted(tx: Transaction, planIds: string[]): Promise<void> {

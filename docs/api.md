@@ -129,6 +129,7 @@ API ตอบ `{ "error": "ข้อความภาษาไทย" }` ซึ
 ```bash
 npm run dev        # http://localhost:5173 เว็บและ API ในเซิร์ฟเวอร์เดียว ใช้ฐานข้อมูล Preview จาก .env.local
 npm run api:test   # เทสต์ API บนฐานข้อมูลชั่วคราวกับ Exness จำลอง ใช้เวลาราว 2–3 นาที
+npm run strategy:test   # เทสต์สัญญาณ SL, TP และ Lot ไม่ใช้ฐานข้อมูล ใช้เวลาไม่กี่วินาที
 npm run build      # build แบบ Production ไม่มีหน้าข้อมูลตัวอย่าง
 ```
 
@@ -148,6 +149,7 @@ npm run build      # build แบบ Production ไม่มีหน้าข�
 | `customers.ts` | ลงทะเบียนลูกค้า ระงับ และสิทธิ์ Plan |
 | `sign-ups.ts` | รับคำขอสมัคร อนุมัติ และปฏิเสธ |
 | `plans.ts`, `ea-settings.ts` | Plan ใน Cockpit และค่าที่ EA ของแต่ละบัญชีใช้ |
+| `strategy/` | คิดสัญญาณ SL, TP และ Lot ตาม Plan ดู [strategy.md](strategy.md) ยังไม่มีส่วนไหนของ API เรียกใช้ |
 | `profile.ts` | โปรไฟล์และโบรกเกอร์ของลูกค้า |
 | `exness.ts` | อ่านบัญชีจาก Exness API |
 | `exness-accounts.ts` | เชื่อมบัญชี Exness และบันทึกข้อมูลที่อ่านมา |

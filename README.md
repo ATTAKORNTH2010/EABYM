@@ -4,7 +4,7 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
 
 **Production:** https://eabym.vercel.app
 
-> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. An account on Exness's own platform is read with a read-only API key. Nothing places orders, and MT4/MT5 is not connected.
+> Sign-in, Profile, Admin Register and the Setup Plan Cockpit run on the database through the API in `server/` ([docs/api.md](docs/api.md), in Thai). The Dashboard, Technical and Notifications screens still run on sample data kept in browser memory: they are hidden in Production, and marked as sample data on Previews. An account on Exness's own platform is read with a read-only API key. The code that works out signals, stop loss, take profit and lot from a Plan is in `server/strategy/` ([docs/strategy.md](docs/strategy.md), in Thai), but nothing runs it yet. Nothing places orders, and MT4/MT5 is not connected.
 
 ## Core Flows
 
@@ -20,7 +20,8 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
 - **Setup Plan Cockpit (Admin only)**
   - Create, edit, clone and delete Master Plans on one screen with five sections (bays): plan identity & symbols, candlestick patterns, price action & multi-timeframe, indicators, and the day-trader risk gate
   - Built-in library: 14 candlestick patterns, 3 multi-timeframe weight profiles and 11 indicators. The candlestick, price action and risk settings follow the knowledge docs in this repository: [Basic-Trade](Basic-Trade/KnowledgeBase.md) and [day-trader-skill](day-trader-skill/knowledge.md)
-  - Shows the break-even win rate for the chosen minimum R:R, and warns how many customers lose access before a Plan is deleted
+  - One indicator per Plan is the trigger that opens an order, and every other indicator that is on has to agree. The Cockpit spells the rules out, and does not save a Plan that could not open one
+  - Shows the break-even win rate for the chosen R:R, and warns how many customers lose access before a Plan is deleted
   - New Plans appear in Admin Register, ready to be granted to customers
 - **EA Control & Start/Stop (Dashboard)**
   - Start / Soft Stop (no new entries) / Stop / Emergency Close All with Pre-Start Safety Checklist
@@ -40,6 +41,7 @@ npm install
 npm run dev        # http://localhost:5173, the site and its API
 npm run build      # type-check, then bundle into dist/ as for Production
 npm run api:test   # API tests on a temporary database
+npm run strategy:test  # tests of the signals and the order size, without a database
 ```
 
 ## Database

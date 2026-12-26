@@ -607,19 +607,19 @@ test('a plan is stored as it was sent, with the HASH shown in the Cockpit', asyn
 test('the values an Admin saves become the defaults of the plan', async () => {
   const { browser: admin } = await signedIn(ADMIN);
   const plan = asInput(MASTER_PLANS[0]);
-  const [first, ...others] = plan.indicators;
-  const [param, ...params] = first.params;
+  const [trigger, filter, ...others] = plan.indicators;
+  const [param, ...params] = filter.params;
   assert.notEqual(param.defaultValue, param.min);
   const changed = {
-    ...first,
-    enabled: !first.defaultEnabled,
+    ...filter,
+    enabled: !filter.defaultEnabled,
     params: [{ ...param, value: param.min }, ...params],
   };
   const { planId, admin: data } = await admin.ask<SavedPlan>('POST', '/api/admin/plans', {
     ...plan,
-    indicators: [changed, ...others],
+    indicators: [trigger, changed, ...others],
   });
-  const [saved] = data.plans.find((each) => each.id === planId)!.indicators;
+  const [, saved] = data.plans.find((each) => each.id === planId)!.indicators;
   assert.equal(saved.defaultEnabled, changed.enabled);
   assert.equal(saved.params[0].defaultValue, param.min);
   await admin.ask('DELETE', `/api/admin/plans/${planId}`);
@@ -645,6 +645,23 @@ test('a plan outside the limits of the Cockpit is refused', async () => {
     const { status, data } = await admin.call('POST', '/api/admin/plans', { ...plan, ...change });
     assert.equal(status, 400, field);
     assert.ok(data.error.endsWith(`(${field})`), data.error);
+  }
+});
+
+test('a plan that could not open an order is refused, with the first thing to fix', async () => {
+  const { browser: admin } = await signedIn(ADMIN);
+  const plan = asInput(MASTER_PLANS[0]);
+  const { trigger, ...without } = plan.cockpit;
+  const off = plan.indicators.map((each) => ({ ...each, enabled: each.code !== trigger }));
+  const changes: [string, object, RegExp][] = [
+    ['no trigger', { cockpit: without }, /^ยังไม่ได้เลือกตัวจับจังหวะ \(BAY 04\)$/],
+    ['its trigger is off', { indicators: off }, /^ตัวจับจังหวะ EMA ปิดอยู่/],
+    ['a trigger that does not exist', { cockpit: { ...without, trigger: 'NEWS' } }, /cockpit\.trigger/],
+  ];
+  for (const [name, change, reason] of changes) {
+    const { status, data } = await admin.call('POST', '/api/admin/plans', { ...plan, ...change });
+    assert.equal(status, 400, name);
+    assert.match(data.error, reason, name);
   }
 });
 
