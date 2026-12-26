@@ -10,6 +10,7 @@ import {
   setStatus,
   StatusChange,
 } from './customers.js';
+import type { Clock } from './clock.js';
 import { adminData, customerData, signUpChoices } from './data.js';
 import {
   ApiKey,
@@ -30,12 +31,14 @@ import {
 import { endSession, findUser } from './sessions.js';
 import { changePassword, PasswordChange, signIn, SignIn } from './sign-in.js';
 import { ApprovalForm, approve, signUp, SignUpForm, turnDown } from './sign-ups.js';
+import { PlanChoice, startPlan, stopPlan } from './start-stop.js';
 
 /** 'signed in' includes people who still have to replace a temporary password */
 type Access = 'anyone' | 'signed in' | 'admin' | 'customer';
 
 interface Call<Body, User> {
   db: Database;
+  clock: Clock;
   request: Request;
   /** Of the answer, for the session cookie */
   headers: Headers;
@@ -156,6 +159,18 @@ export const routes = [
     await disconnectAccount(db, user, ids.account);
     return customerData(db, user.id);
   }),
+  customer(
+    'POST /api/me/accounts/:account/start',
+    PlanChoice,
+    async ({ db, clock, user, ids, body }) => {
+      await startPlan(db, clock, user, ids.account, body);
+      return customerData(db, user.id);
+    }
+  ),
+  customer('POST /api/me/accounts/:account/stop', null, async ({ db, user, ids }) => {
+    await stopPlan(db, user, ids.account);
+    return customerData(db, user.id);
+  }),
 ];
 
 async function sessionOf(db: Database, user: SessionUser | null): Promise<Session> {
@@ -166,11 +181,11 @@ async function sessionOf(db: Database, user: SessionUser | null): Promise<Sessio
 }
 
 /** Answers every address under /api but /api/health */
-export function createApi(db: Database): (request: Request) => Promise<Response> {
+export function createApi(db: Database, clock: Clock): (request: Request) => Promise<Response> {
   return async (request) => {
     const headers = new Headers({ 'Cache-Control': 'no-store' });
     try {
-      return Response.json(await handle(db, request, headers), { headers });
+      return Response.json(await handle(db, clock, request, headers), { headers });
     } catch (error) {
       const { status, message } = toRefusal(request, error);
       return Response.json({ error: message }, { status, headers });
@@ -178,7 +193,12 @@ export function createApi(db: Database): (request: Request) => Promise<Response>
   };
 }
 
-async function handle(db: Database, request: Request, headers: Headers): Promise<unknown> {
+async function handle(
+  db: Database,
+  clock: Clock,
+  request: Request,
+  headers: Headers
+): Promise<unknown> {
   const { pathname, host } = new URL(request.url);
   const route = routes.find(
     (each) => each.method === request.method && each.address.test({ pathname })
@@ -202,5 +222,5 @@ async function handle(db: Database, request: Request, headers: Headers): Promise
     }
   }
   const body = route.body ? route.body.parse(await readJson(request)) : null;
-  return route.answer({ db, request, headers, ids, body, user } as Call<never, never>);
+  return route.answer({ db, clock, request, headers, ids, body, user } as Call<never, never>);
 }

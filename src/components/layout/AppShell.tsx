@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Bell,
   ChevronDown,
@@ -49,6 +50,12 @@ const NOTIFICATIONS: NavItem = {
   label: 'การแจ้งเตือน',
   shortLabel: 'แจ้งเตือน',
   icon: Bell,
+};
+const TRADE: NavItem = {
+  id: 'trade',
+  label: 'เทรดตาม Plan',
+  shortLabel: 'เทรด',
+  icon: Activity,
 };
 const PROFILE: NavItem = {
   id: 'profile',
@@ -117,8 +124,7 @@ export const AppShell: React.FC<{
   const isAdmin = role === 'admin';
   const sidebarNavItems = [
     ...(sample ? [DASHBOARD, TECHNICAL, NOTIFICATIONS] : []),
-    PROFILE,
-    ...(isAdmin ? [COCKPIT, REGISTER] : []),
+    ...(isAdmin ? [PROFILE, COCKPIT, REGISTER] : [TRADE, PROFILE]),
   ];
   // Five at most: an Admin reaches the notifications with the bell
   const mobileNavItems = isAdmin

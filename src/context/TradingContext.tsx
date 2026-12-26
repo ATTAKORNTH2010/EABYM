@@ -7,6 +7,7 @@ import type {
   Approval,
   Broker,
   CustomerData,
+  CustomerPlan,
   CustomerSummary,
   NewApiKey,
   NewBroker,
@@ -56,6 +57,8 @@ interface TradingContextValue {
   /** Also happens by itself, every minute that the account is on screen */
   refreshAccount: (account: Account) => void;
   disconnectExness: (account: Account) => Promise<boolean>;
+  startPlan: (account: Account, plan: CustomerPlan) => void;
+  stopPlan: (account: Account) => void;
 
   // Admin
   isAdminPreviewingCustomer: boolean;
@@ -243,6 +246,7 @@ export const TradingProvider: React.FC<{
     dashboard: hasSampleScreens,
     technical: hasSampleScreens,
     notifications: hasSampleScreens,
+    trade: role === 'customer',
     profile: true,
     admin: role === 'admin',
     cockpit: role === 'admin',
@@ -333,6 +337,17 @@ export const TradingProvider: React.FC<{
       undefined,
       `เลิกเชื่อมต่อบัญชี #${accountNumber} แล้ว`
     );
+
+  const startPlan = ({ id }: Account, plan: CustomerPlan) =>
+    void changeMine(
+      'POST',
+      `me/accounts/${id}/start`,
+      { planId: plan.id },
+      `เริ่ม ${plan.name} แล้ว`
+    );
+
+  const stopPlan = ({ id }: Account) =>
+    void changeMine('POST', `me/accounts/${id}/stop`, undefined, 'หยุด Plan แล้ว');
 
   // Not for an Admin, who only looks, nor after the key was refused: asking again changes nothing
   const activeBroker = customer?.brokers.find(({ id }) => id === activeAccount?.brokerId);
@@ -489,6 +504,8 @@ export const TradingProvider: React.FC<{
     connectExness,
     refreshAccount,
     disconnectExness,
+    startPlan,
+    stopPlan,
     isAdminPreviewingCustomer,
     setActiveCustomerId,
     previewAsCustomer,

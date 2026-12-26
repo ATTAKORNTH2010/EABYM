@@ -90,7 +90,10 @@ async function moveAccount(tx: Transaction, accountId: string, brokerId: string)
 }
 
 /** The saved state and the password or API key belong to the broker the account leaves */
-export async function forgetConnection(db: Database, accountId: string): Promise<void> {
+export async function forgetConnection(
+  db: Database | Transaction,
+  accountId: string
+): Promise<void> {
   await db
     .update(brokerConnections)
     .set({

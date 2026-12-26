@@ -53,6 +53,7 @@ after(() => testDatabase?.drop());
 
 const REFUSED = '42501'; // no permission, or a row level security rule
 const BREAKS_A_CHECK = '23514';
+const NOT_UNIQUE = '23505';
 const RAISED = 'P0001';
 
 async function assertFails(code: string, query: PromiseLike<unknown>, what = ''): Promise<void> {
@@ -383,6 +384,22 @@ async function second() {
 const versionOf = async (planName: string) =>
   (await db.select().from(t.masterPlanVersions).where(eq(t.masterPlanVersions.name, planName)))[0];
 
+const signal: Omit<typeof t.planSignals.$inferInsert, 'tradingAccountId' | 'configSnapshotId'> = {
+  planName: 'Steady Trend Rider',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  barClosedAt: new Date('2026-01-07T10:00:00Z'),
+  side: 'BUY',
+  readings: [{ code: 'EMA', passed: true, note: 'EMA 9 > EMA 21' }],
+  outcome: 'ready',
+  lot: 0.02,
+  entryPrice: 1.1,
+  stopLoss: 1.09,
+  takeProfit: 1.115,
+  loss: 20,
+  gain: 30,
+};
+
 /** Gives the first two customers rows in the tables that the sample data leaves empty */
 async function addRows() {
   for (const memberCode of ['EABYM-88421', 'EABYM-88455']) {
@@ -428,6 +445,9 @@ async function addRows() {
       requestedBy: id,
     });
     await db
+      .insert(t.planSignals)
+      .values({ ...signal, tradingAccountId: account.id, configSnapshotId: config.id });
+    await db
       .insert(t.engineLogs)
       .values({ tradingAccountId: account.id, level: 'info', message: memberCode });
     await db.insert(t.notifications).values({
@@ -468,6 +488,7 @@ test('a customer sees only their own rows', async () => {
     [t.eaSettings, t.eaSettings.tradingAccountId, accountId],
     [t.eaConfigSnapshots, t.eaConfigSnapshots.tradingAccountId, accountId],
     [t.eaCommands, t.eaCommands.tradingAccountId, accountId],
+    [t.planSignals, t.planSignals.tradingAccountId, accountId],
     [t.engineLogs, t.engineLogs.tradingAccountId, accountId],
     [t.openPositions, t.openPositions.tradingAccountId, accountId],
     [t.closedTrades, t.closedTrades.tradingAccountId, accountId],
@@ -626,6 +647,15 @@ test('a customer cannot reach past their own account', async () => {
         .values({ customerId: id, masterPlanId: notGranted.masterPlanId }),
     'state of the EA': (tx) =>
       tx.update(t.eaSettings).set({ status: 'running', startedAt: new Date() }),
+    'last check of the plan': (tx) => tx.update(t.eaSettings).set({ checkedAt: new Date() }),
+    'own signal': (tx) =>
+      tx.insert(t.planSignals).values({
+        ...signal,
+        symbol: 'GBPUSD',
+        tradingAccountId: accountId,
+        configSnapshotId: other.ea_config_snapshots.id,
+      }),
+    'order of a signal': (tx) => tx.update(t.planSignals).set({ lot: 1 }),
     'state of the connection': (tx) => tx.update(t.brokerConnections).set({ status: 'connected' }),
     'own API key': (tx) => tx.update(t.brokerConnections).set({ apiKeyId: 'x' }),
     'own trades': (tx) => tx.update(t.closedTrades).set({ profit: 1e6 }),
@@ -694,6 +724,37 @@ test('values outside the limits on screen, readable passwords and rewritten hist
   await assertFails(BREAKS_A_CHECK, db.update(t.tradingAccounts).set({ currency: '$' }));
   await assertFails(RAISED, db.update(t.masterPlanVersions).set({ defaultLot: 0.5 }));
   await assertFails(RAISED, db.update(t.eaConfigSnapshots).set({ configHash: 'x' }));
+});
+
+test('a signal is a whole order or says why it is none, once for each bar', async () => {
+  const { accountId } = await second();
+  const [config] = await db
+    .select()
+    .from(t.eaConfigSnapshots)
+    .where(eq(t.eaConfigSnapshots.tradingAccountId, accountId));
+  const add = (changes: Partial<typeof t.planSignals.$inferInsert>) =>
+    db.insert(t.planSignals).values({
+      ...signal,
+      ...changes,
+      tradingAccountId: accountId,
+      configSnapshotId: config.id,
+    });
+  const noOrder = {
+    lot: null,
+    entryPrice: null,
+    stopLoss: null,
+    takeProfit: null,
+    loss: null,
+    gain: null,
+  };
+  await assertFails(NOT_UNIQUE, add({}));
+  await assertFails(BREAKS_A_CHECK, add({ symbol: 'GBPUSD', reason: 'x' }));
+  await assertFails(BREAKS_A_CHECK, add({ symbol: 'GBPUSD', stopLoss: null }));
+  await assertFails(BREAKS_A_CHECK, add({ symbol: 'GBPUSD', ...noOrder }));
+  await assertFails(BREAKS_A_CHECK, add({ symbol: 'GBPUSD', ...noOrder, outcome: 'blocked' }));
+  await assertFails(BREAKS_A_CHECK, add({ symbol: 'GBPUSD', outcome: 'filtered', reason: 'x' }));
+  await add({ symbol: 'GBPUSD', ...noOrder, outcome: 'filtered', reason: 'x' });
+  await add({ timeframe: 'M15' });
 });
 
 test('a sign-in password is checked against its hash', async () => {

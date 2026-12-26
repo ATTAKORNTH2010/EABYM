@@ -5,5 +5,23 @@
   "buildCommand": "npm run build && npm run db:migrate",
   "outputDirectory": "dist",
   "regions": ["sin1"],
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "functions": {
+    "api/plan-clock.ts": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] },
+    "api/plan-check.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "closed-bars",
+          "retryAfterSeconds": 30,
+          "maxDeliveries": 10
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "bars-m15": { "schedule": "*/15 * * * *", "function": "api/plan-clock" },
+    "bars-h1": { "schedule": "30 * * * *", "function": "api/plan-clock" },
+    "bars-h4": { "schedule": "30 3-23/4 * * *", "function": "api/plan-clock" }
+  }
 }

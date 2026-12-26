@@ -1,18 +1,20 @@
 /** Admin Register: registering customers, their plans, suspending them and resetting passwords */
 import { randomInt } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../db/connect.js';
 import { hashPassword, temporaryPassword } from '../db/password.js';
 import {
   customerPlanGrants,
   customers,
+  eaSettings,
   notificationSettings,
   sessions,
+  tradingAccounts,
   users,
 } from '../db/schema.js';
 import type { NewCustomer } from '../src/types/api.js';
-import { changePlans, followGrants } from './ea-settings.js';
+import { changePlans, followGrants, stopped } from './ea-settings.js';
 import { choiceIsGone, optionalText, text } from './http.js';
 import { refuseDeleted } from './plans.js';
 import { resetPassword } from './sign-in.js';
@@ -141,20 +143,29 @@ export function revokePlan(
   });
 }
 
-/** A suspended customer is signed out at once and cannot sign in */
+/** A suspended customer is signed out at once and cannot sign in. Plans that run stop for good. */
 export async function setStatus(
   db: Database,
   customerId: string,
   { status }: z.infer<typeof StatusChange>
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  await changePlans(db, async (tx) => {
     const changed = await tx
       .update(customers)
       .set({ status })
       .where(eq(customers.userId, customerId))
       .returning({ id: customers.userId });
     if (changed.length === 0) throw choiceIsGone();
-    if (status === 'suspended') await tx.delete(sessions).where(eq(sessions.userId, customerId));
+    if (status === 'active') return;
+    await tx.delete(sessions).where(eq(sessions.userId, customerId));
+    const accounts = tx
+      .select({ id: tradingAccounts.id })
+      .from(tradingAccounts)
+      .where(eq(tradingAccounts.customerId, customerId));
+    await tx
+      .update(eaSettings)
+      .set(stopped)
+      .where(inArray(eaSettings.tradingAccountId, accounts));
   });
 }
 

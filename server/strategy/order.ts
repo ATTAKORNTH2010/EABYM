@@ -9,7 +9,7 @@ import type { Signal } from './signal.js';
 export interface Market {
   bid: number;
   ask: number;
-  /** The average of late, which tells a wide spread from a usual one */
+  /** What it was at the close of most bars, which tells a wide spread from a usual one */
   usualSpread: number;
   /** Decimals in a price */
   digits: number;

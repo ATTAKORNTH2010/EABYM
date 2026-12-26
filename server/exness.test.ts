@@ -4,73 +4,29 @@
  */
 import assert from 'node:assert/strict';
 import { createPublicKey, randomBytes } from 'node:crypto';
-import { after, afterEach, before, mock, test } from 'node:test';
+import { mock, test } from 'node:test';
 import { eq, sql } from 'drizzle-orm';
 import * as t from '../db/schema.js';
 import type { Account, CustomerData, NewApiKey } from '../src/types/api.js';
 import { loadSigningKey } from './exness.js';
-import { type FakeAccount, type FakeDeal, FakeExness, newKeyPair } from './fake-exness.js';
+import { type FakeAccount, type FakeDeal, newKeyPair } from './fake-exness.js';
 import {
-  ADMIN,
-  type Browser,
-  closeTestSite,
-  db,
-  FIRST,
-  openTestSite,
-  planCalled,
-  registered,
-  settingsOf,
-  signedIn,
-} from './test-site.js';
+  admin,
+  connect,
+  connectionOf,
+  customerOfExness,
+  exness,
+  fakeAccount,
+  gold,
+  log,
+  openExness,
+} from './test-exness.js';
+import { type Browser, db, FIRST, settingsOf, signedIn } from './test-site.js';
+
+openExness(/^(Exness \/v1\/|BROKER_SECRETS_KEY )/);
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
-
-const exness = new FakeExness();
-/** What the server wrote down during a test */
-let log: string[] = [];
-let admin: Browser;
-let planIds: string[];
-
-before(async () => {
-  process.env.BROKER_SECRETS_KEY = randomBytes(32).toString('base64');
-  mock.method(globalThis, 'fetch', exness.fetch);
-  mock.method(console, 'error', (...parts: unknown[]) => log.push(parts.join(' ')));
-  await openTestSite();
-  const { browser, session } = await signedIn(ADMIN);
-  admin = browser;
-  planIds = [planCalled(session.admin!, 'Steady').id];
-});
-after(closeTestSite);
-
-afterEach(() => {
-  for (const line of log) {
-    assert.match(line, /^(Exness \/v1\/|BROKER_SECRETS_KEY )/, 'an unexpected error');
-    assert.doesNotMatch(line, /90000\d|exnsk-|[0-9a-f]{32}/, 'an account number or a key');
-  }
-  log = [];
-});
-
-// ---------------------------------------------------------------- What Exness holds
-
-const gold = { contract_size: '100', base_currency: 'XAU', quote_currency: 'USD' };
-
-function fakeAccount(changes: Partial<FakeAccount> = {}): FakeAccount {
-  return {
-    details: {
-      account_id: 'not used',
-      account_type: 'Standard',
-      account_name: 'พอร์ตทดสอบ',
-      is_demo: false,
-      settings: { currency: 'USD', leverage: '2000', trade_mode: 'enabled' },
-    },
-    state: { account_state: { balance: '1000', equity: '1000', used_margin: '0' } },
-    deals: [],
-    reasons: {},
-    symbols: { XAUUSD: { bid: 2670, ask: 2670.5, conditions: gold } },
-    ...changes,
-  };
-}
 
 const deal = (deal_id: string, type: string, days: number, rest: object = {}): FakeDeal => ({
   deal_id,
@@ -80,25 +36,6 @@ const deal = (deal_id: string, type: string, days: number, rest: object = {}): F
 });
 const usd = (amount: string) => ({ profit: { amount, currency: 'USD' } });
 
-let accountsMade = 0;
-
-/** A customer with their own password, and an account at Exness with a key that opens it */
-async function customerOfExness(account = fakeAccount()) {
-  accountsMade += 1;
-  const accountNumber = `90000${accountsMade}`;
-  const key = newKeyPair(`exnsk-test-${accountsMade}`);
-  exness.accounts.set(accountNumber, account);
-  exness.allow(key, accountNumber);
-  const typed: NewApiKey = { accountNumber, apiKeyId: key.apiKeyId, privateKey: key.privateKey };
-
-  const { browser, id } = await registered(admin, { planIds });
-  await browser.ask('POST', '/api/password', { newPassword: 'my own password' });
-  return { browser, id, account, accountNumber, key, typed };
-}
-
-const connect = (browser: Browser, typed: NewApiKey) =>
-  browser.ask<CustomerData>('POST', '/api/me/exness-accounts', typed);
-
 /** As if the page asked a minute after the last report */
 async function refresh(browser: Browser, { id }: Account): Promise<CustomerData> {
   await db
@@ -107,11 +44,6 @@ async function refresh(browser: Browser, { id }: Account): Promise<CustomerData>
     .where(eq(t.tradingAccounts.id, id));
   return browser.ask<CustomerData>('POST', `/api/me/accounts/${id}/refresh`);
 }
-
-const connectionOf = async ({ id }: Account) =>
-  (
-    await db.select().from(t.brokerConnections).where(eq(t.brokerConnections.tradingAccountId, id))
-  )[0];
 
 // ---------------------------------------------------------------- Connecting
 
@@ -223,6 +155,8 @@ test('connecting shows the account, its open orders and its history', async () =
       problem: null,
       latencyMs: account.latencyMs,
       vpsRegion: null,
+      planId: data.plans[0].id,
+      run: null,
     },
   ]);
 

@@ -37,6 +37,7 @@ import {
   planProblems,
   templateOf,
 } from '../../data/knowledgeLibrary';
+import { timeframeProblem } from '../../data/marketHours';
 import type { AdminData, PlanInput } from '../../types/api';
 import type {
   FlatByRule,
@@ -270,6 +271,7 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
 
   const configHash = useMemo(() => computePlanConfigHash(draft), [draft]);
   const problems = useMemo(() => planProblems(draft), [draft]);
+  const cannotStart = timeframeProblem(draft.timeframe);
 
   const breakEvenPct = useMemo(() => {
     const r = draft.cockpit.dayTraderGate.minRewardRisk;
@@ -1684,8 +1686,8 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
                   {slRule?.detail} แล้ววาง TP ห่างจากราคาเข้า{' '}
                   {draft.cockpit.dayTraderGate.minRewardRisk} เท่าของระยะ SL
                 </p>
-                <p className="text-slate-400">
-                  ตอนนี้ระบบยังไม่ส่งออเดอร์ กฎนี้จะมีผลเมื่อเปิดระบบเทรดแล้ว
+                <p className={cannotStart ? 'text-amber-300' : 'text-slate-400'}>
+                  {cannotStart ?? 'ตอนนี้ระบบบันทึกสัญญาณตามกฎนี้อย่างเดียว ยังไม่ส่งออเดอร์'}
                 </p>
               </>
             )}

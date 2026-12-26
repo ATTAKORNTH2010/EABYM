@@ -64,6 +64,20 @@
       "when": 1798176742393,
       "tag": "0008_sign_ups_access",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798291642419,
+      "tag": "0009_plan_signals",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798291652854,
+      "tag": "0010_plan_signals_access",
+      "breakpoints": true
     }
   ]
 }

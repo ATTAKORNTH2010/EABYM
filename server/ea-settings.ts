@@ -12,8 +12,8 @@ import { riskGuardOfPlan } from '../src/data/riskGuard.js';
 import { firstGranted, isLive } from './data.js';
 
 /**
- * For every change to plans or to who may use them. They happen one at a time, so each one sees what
- * the last one did. They are rare and short: only Admins make them.
+ * For every change to plans, to who may use them and to what an account runs on. They happen one at
+ * a time, so each one sees what the last one did. They are rare and short.
  */
 export function changePlans<T>(
   db: Database,
@@ -25,13 +25,19 @@ export function changePlans<T>(
   });
 }
 
-/** New values differ from what the EA runs on. Before its first sync there is nothing to differ from. */
+/**
+ * An account runs only while its owner is active, may use the plan and has a key at the broker.
+ * Whatever takes one of them away sets this.
+ */
+export const stopped = { status: 'stopped', startedAt: null } as const;
+
+/** New values differ from those of the last start. Before the first there is nothing to differ from. */
 export const unsyncedNow = sql<boolean>`${eaSettings.syncedConfigId} is not null`;
 
 /**
  * Brings trading accounts in line with the plans their owners may use, after a grant was added or
  * taken away. An account has settings as long as its owner has a plan: the first plan fills them
- * in, losing the plan in use moves to the first one left, and losing them all stops the EA.
+ * in, and losing the plan in use stops it and moves to the first one left, if there is one.
  */
 export async function followGrants(
   tx: Transaction,
@@ -85,7 +91,7 @@ export async function followGrants(
         .values({ tradingAccountId: account.id, ...values })
         .onConflictDoUpdate({
           target: eaSettings.tradingAccountId,
-          set: { ...values, hasUnsyncedChanges: unsyncedNow },
+          set: { ...values, ...stopped, hasUnsyncedChanges: unsyncedNow },
         });
     } else if (account.planId) {
       if (account.status !== 'stopped') {

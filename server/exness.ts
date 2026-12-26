@@ -3,6 +3,7 @@
  * a GET, so nothing in this file can open, change or close an order.
  */
 import { createHash, createPrivateKey, createPublicKey, type KeyObject, sign } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import type { closedTrades, openPositions } from '../db/schema.js';
 import { Refusal } from './http.js';
@@ -18,10 +19,13 @@ export interface Access {
   signingKey: KeyObject;
 }
 
-interface Connection {
+/** For the requests of one task, which have to be done in time together */
+export interface Connection {
   access: Access;
   host: string;
   signal: AbortSignal;
+  /** Asks again after a while when Exness wants a pause, as nobody waits for the answer */
+  isPatient: boolean;
 }
 
 type Row<Table extends typeof openPositions | typeof closedTrades> = Omit<
@@ -167,12 +171,13 @@ function refusalOf(status: number, code: number | undefined, account: string): E
 const ErrorAnswer = z.object({ code: z.number() });
 
 /** The account's number goes in place of {account}. The log keeps the address without it. */
-async function get<Shape extends z.ZodType>(
-  { access, host, signal }: Connection,
+export async function get<Shape extends z.ZodType>(
+  at: Connection,
   address: string,
   query: Record<string, string>,
   shape: Shape
 ): Promise<z.output<Shape>> {
+  const { access, host, signal } = at;
   const url = new URL(
     host.replace(/\/$/, '') + address.replace('{account}', access.accountNumber)
   );
@@ -202,6 +207,10 @@ async function get<Shape extends z.ZodType>(
   if (status !== 200) {
     const code = ErrorAnswer.safeParse(body).data?.code;
     console.error(`Exness ${address}: HTTP ${status}, code ${code ?? 'none'}`);
+    if (status === 429 && at.isPatient) {
+      await sleep(3_000);
+      return get(at, address, query, shape); // Until the time of the connection is up
+    }
     throw refusalOf(status, code, access.accountNumber);
   }
   const read = shape.safeParse(body);
@@ -306,22 +315,52 @@ const Conditions = z.object({
   contract_size: decimal,
   base_currency: z.string().nullish(),
   quote_currency: z.string().nullish(),
+  point_digits: z.int().nullish(),
+  volume_min: decimal.nullish(),
+  volume_max: decimal.nullish(),
+  volume_step: decimal.nullish(),
+  trade_mode: z.string().nullish(),
+  commission_settings: z
+    .object({
+      commission_type: z.string().nullish(),
+      commission_value: z.object({ amount: decimal, currency: z.string() }).nullish(),
+    })
+    .nullish(),
 });
+const Prices = z.object({ open: z.number(), high: z.number(), low: z.number(), close: z.number() });
 const Candles = z.object({
-  candles: z.array(
-    z.object({ bid: z.object({ close: z.number() }), ask: z.object({ close: z.number() }) })
-  ),
+  candles: z.array(z.object({ time: moment, bid: Prices, ask: Prices, volume: z.number() })),
 });
 
 type Position = z.output<typeof Position>;
 type Snapshot = z.output<typeof Snapshot>;
+export type Candle = z.output<typeof Candles>['candles'][number];
 type Deal = z.output<typeof Deal>;
 
 // ---------------------------------------------------------------- Reading an account
 
 /**
- * Asks for everything the screens show. Without a host it is looked up first, which Exness wants
- * done rarely: keep the one in the report. "since" is where the history starts; without it, as far
+ * Without a host it is looked up first, which Exness wants done rarely: keep the one that comes
+ * back. The time, in milliseconds, is for everything that is asked through the connection.
+ */
+export async function connectionTo(
+  access: Access,
+  knownHost: string | null,
+  time: number,
+  isPatient = false
+): Promise<Connection> {
+  const at = { access, host: DISCOVERY, signal: AbortSignal.timeout(time), isPatient };
+  if (knownHost) return { ...at, host: knownHost };
+  const query = { account_id: access.accountNumber };
+  const { access_point: host } = await get(at, '/v1/trading/access-point', query, AccessPoint);
+  return { ...at, host };
+}
+
+export const snapshotOf = (at: Connection): Promise<Snapshot> =>
+  get(at, '/v1/trading/accounts/{account}/snapshot', {}, Snapshot);
+
+/**
+ * Asks for everything the screens show. "since" is where the history starts; without it, as far
  * back as Exness goes.
  */
 export async function readAccount(
@@ -331,23 +370,12 @@ export async function readAccount(
 ): Promise<Report> {
   // The page itself gives up after 30 seconds. After the first time there is less to read, and
   // whatever else the person does waits for the answer.
-  const signal = AbortSignal.timeout(since ? 10_000 : 20_000);
-  const host =
-    knownHost ??
-    (
-      await get(
-        { access, host: DISCOVERY, signal },
-        '/v1/trading/access-point',
-        { account_id: access.accountNumber },
-        AccessPoint
-      )
-    ).access_point;
-  const at: Connection = { access, host, signal };
+  const at = await connectionTo(access, knownHost, since ? 10_000 : 20_000);
 
   const takenAt = new Date();
   const [details, snapshot, limits] = await Promise.all([
     get(at, '/v1/configuration/accounts/{account}/account', {}, Details),
-    timed(get(at, '/v1/trading/accounts/{account}/snapshot', {}, Snapshot)),
+    timed(snapshotOf(at)),
     ifGiven(get(at, '/v1/configuration/accounts/{account}/limits', {}, Limits)),
   ]);
   const { balance, equity, used_margin: marginUsed } = snapshot.answer.account_state;
@@ -378,7 +406,7 @@ export async function readAccount(
   const reasons = new Map(orders?.map(({ order }) => [order.order_id, order.reason]));
 
   return {
-    host,
+    host: at.host,
     takenAt,
     latencyMs: snapshot.took,
     name: details.account_name || null,
@@ -473,30 +501,48 @@ async function openOrders(
   });
 }
 
-async function quoteOf(at: Connection, symbol: string) {
-  const [conditions, { candles }] = await Promise.all([
+/** The bars that opened last, up to a moment and from old to new. The last one may still be open. */
+export async function candlesOf(
+  at: Connection,
+  instrument: string,
+  timeframe: string,
+  until: number,
+  count: number
+): Promise<Candle[]> {
+  const { candles } = await get(
+    at,
+    '/v1/market-data/accounts/{account}/candles',
+    {
+      instrument,
+      timeframe,
+      price_type: 'both',
+      from: new Date(until).toISOString(),
+      count: String(-count),
+    },
+    Candles
+  );
+  return candles;
+}
+
+/** The latest prices of an instrument */
+export async function priceOf(at: Connection, symbol: string) {
+  const last = (await candlesOf(at, symbol, 'M1', Date.now(), 1)).at(-1);
+  if (!last) throw new ExnessRefusal('other', 'Exness ยังไม่มีราคาล่าสุด');
+  return { bid: last.bid.close, ask: last.ask.close };
+}
+
+/** The same, with the terms it is traded on */
+export async function quoteOf(at: Connection, symbol: string) {
+  const [conditions, price] = await Promise.all([
     get(
       at,
       `/v1/configuration/accounts/{account}/instruments/${encodeURIComponent(symbol)}/conditions`,
       {},
       Conditions
     ),
-    get(
-      at,
-      '/v1/market-data/accounts/{account}/candles',
-      {
-        instrument: symbol,
-        timeframe: 'M1',
-        price_type: 'both',
-        from: new Date().toISOString(),
-        count: '-1', // The last one up to now
-      },
-      Candles
-    ),
+    priceOf(at, symbol),
   ]);
-  const last = candles.at(-1);
-  if (!last) throw new ExnessRefusal('other', 'Exness ยังไม่มีราคาล่าสุด');
-  return { bid: last.bid.close, ask: last.ask.close, ...conditions };
+  return { ...price, ...conditions };
 }
 
 /** Nothing if it takes the rate of a third currency, such as EURGBP in an account in USD */

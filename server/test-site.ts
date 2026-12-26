@@ -10,6 +10,7 @@ import * as t from '../db/schema.js';
 import { createTestDatabase, type TestDatabase } from '../db/test-database.js';
 import type { AdminData, NewCustomer, NewPassword, Session } from '../src/types/api.js';
 import { createApi } from './app.js';
+import type { Clock } from './clock.js';
 import { followGrants } from './ea-settings.js';
 
 export const SITE = 'https://eabym.test';
@@ -22,12 +23,18 @@ let testDatabase: TestDatabase;
 export let pool: Pool;
 export let db: Database;
 export let api: (request: Request) => Promise<Response>;
+/** What the clock was told, instead of a real one */
+export const clockLog: string[] = [];
+export const clock: Clock = {
+  start: async (timeframe) => void clockLog.push(`start ${timeframe}`),
+  stop: async (timeframe) => void clockLog.push(`stop ${timeframe}`),
+};
 
 export async function openTestSite(): Promise<void> {
   testDatabase = await createTestDatabase();
   pool = new Pool({ connectionString: testDatabase.url });
   db = toDatabase(pool);
-  api = createApi(db);
+  api = createApi(db, clock);
 }
 
 export async function closeTestSite(): Promise<void> {

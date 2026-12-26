@@ -1,5 +1,6 @@
 /** Stands in for the Exness Trader API in the tests. It checks every request the way Exness does. */
 import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
+import type { Bar } from './strategy/chart.js';
 
 const DISCOVERY = 'https://api.exness.com';
 const HOST = 'https://account-host.exness.test';
@@ -26,8 +27,18 @@ export interface FakeAccount {
   deals: FakeDeal[];
   /** Why an order was carried out, by the order's id */
   reasons: Record<string, string>;
-  /** The latest prices and the conditions, by symbol */
-  symbols: Record<string, { bid: number; ask: number; conditions: object }>;
+  symbols: Record<string, FakeSymbol>;
+}
+
+export interface FakeSymbol {
+  /** The latest prices */
+  bid: number;
+  ask: number;
+  conditions: object;
+  /** By timeframe, from old to new. Without them, a bar at the latest prices. */
+  bars?: Map<string, Bar[]>;
+  /** Of the bars, if it is not the one of the latest prices */
+  usualSpread?: number;
 }
 
 /** A pair as Exness hands it out: the private half ends with the public one */
@@ -137,16 +148,37 @@ export class FakeExness {
         }))
       );
     }
+    if (what === 'instruments') return Response.json({ instruments: Object.keys(account.symbols) });
     const symbol = account.symbols[query.get('instrument') ?? what.split('/')[1]];
     if (!symbol) return refuse(404, 4000, 'MARKET_INSTRUMENT_NOT_FOUND');
     if (what.endsWith('/conditions')) return Response.json(symbol.conditions);
-    if (what === 'candles') {
-      const side = (close: number) => ({ open: close, high: close, low: close, close });
-      const time = query.get('from');
-      const candle = { time, bid: side(symbol.bid), ask: side(symbol.ask), volume: 1 };
-      return Response.json({ candles: [candle] });
-    }
+    if (what === 'candles') return this.candles(symbol, query);
     return refuse(404, 3000, 'REQUEST_NOT_FOUND');
+  }
+
+  /** A negative count goes back from a moment, with the bar that is still open at the end */
+  private candles(symbol: FakeSymbol, query: URLSearchParams): Response {
+    const { bid, ask, bars, usualSpread = ask - bid } = symbol;
+    const [from, count] = [Date.parse(query.get('from')!), Number(query.get('count'))];
+    if (query.get('price_type') !== 'both' || !(count < 0 && count >= -1000)) {
+      return refuse(400, 3001, 'REQUEST_INVALID_PARAMETERS');
+    }
+    const now = { time: from, open: bid, high: bid, low: bid, close: bid, volume: 1 };
+    const own = bars?.get(query.get('timeframe')!);
+    const spread = own ? usualSpread : ask - bid;
+    return Response.json({
+      candles: (own ?? [now])
+        .filter(({ time }) => time <= from)
+        .slice(count)
+        .map(({ time, volume, ...prices }) => ({
+          time: new Date(time).toISOString().replace('.000Z', '+00:00'),
+          bid: prices,
+          ask: Object.fromEntries(
+            Object.entries(prices).map(([name, price]) => [name, price + spread])
+          ),
+          volume,
+        })),
+    });
   }
 
   /** The cursor is made up here, as it is opaque to whoever reads it */

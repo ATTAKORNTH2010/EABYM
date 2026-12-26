@@ -3,14 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CANDLESTICK_PATTERNS,
-  createDefaultCockpitPreset,
-  instantiateIndicatorFromTemplate,
   KNOWLEDGE_INDICATOR_LIBRARY,
-  templateOf,
   TRIGGER_CODES,
 } from '../../src/data/knowledgeLibrary.js';
 import { DEFAULT_RISK_GUARD } from '../../src/data/riskGuard.js';
-import type { PlanCockpitPreset, TriggerCode } from '../../src/types/trading.js';
 import {
   adx,
   type Bar,
@@ -25,53 +21,24 @@ import {
   stochastic,
 } from './chart.js';
 import { orderFor } from './order.js';
-import { barsOf, barsOfCloses, mirrored, pathThrough, randomBars, type Shape } from './sample-bars.js';
+import {
+  barsOf,
+  barsOfCloses,
+  END,
+  ending,
+  exampleBars,
+  mirrored,
+  others,
+  pathThrough,
+  quiet,
+  randomBars,
+  RISING,
+  type Shape,
+  startOf,
+} from './sample-bars.js';
+import { planOf, type Rules } from './sample-plans.js';
 import { evaluate, type Signal, type Strategy, timeframesOf } from './signal.js';
 
-// ---------------------------------------------------------------- Plans and markets
-
-type Rules = Partial<
-  PlanCockpitPreset['candlestick'] &
-    PlanCockpitPreset['priceAction'] &
-    PlanCockpitPreset['dayTraderGate']
->;
-
-/** The first indicator is the trigger. `values` change the rules and the indicators by name. */
-function planOf(codes: string[], values: Rules & Record<string, unknown> = {}, timeframe = 'H1') {
-  const trigger = codes[0] as TriggerCode;
-  const slRule = trigger === 'ORB' ? 'opposite_range' : 'swing_hl';
-  const cockpit = createDefaultCockpitPreset({ trigger, slRule });
-  for (const rules of [cockpit.candlestick, cockpit.priceAction, cockpit.dayTraderGate]) {
-    for (const key of Object.keys(rules)) if (key in values) Object.assign(rules, { [key]: values[key] });
-  }
-  const indicators = codes.map((code) => {
-    const indicator = instantiateIndicatorFromTemplate(templateOf(code)!);
-    for (const param of indicator.params) param.value = Number(values[param.key] ?? param.value);
-    return indicator;
-  });
-  return { timeframe, indicators, cockpit } as Strategy;
-}
-
-const END = Date.UTC(2026, 0, 7, 10);
-/** Bars that have all closed by END, the last one just then unless they are months */
-const startOf = (count: number, timeframe: string) =>
-  END - count * closesAt({ time: 0 } as Bar, timeframe);
-const ending = (closes: number[], timeframe: string) =>
-  barsOfCloses(closes, timeframe, startOf(closes.length, timeframe));
-
-/** Up and down around a price, long enough for the averages */
-const quiet = (count: number, price = 100) => Array.from({ length: count }, (_, i) => price + (i % 2));
-const RISING = [...quiet(60), ...pathThrough([100, 110, 105, 115, 110, 120, 115], 5)];
-const FALLING = [...quiet(60, 120), ...pathThrough([120, 110, 115, 105, 110, 100, 105], 5)];
-const SIDEWAYS = quiet(60);
-/** The other timeframes: `up` rise, `down` fall and the rest go nowhere */
-const others = (up: string[], down: string[] = []) =>
-  new Map(
-    ['MN', 'W1', 'D1', 'H4', 'H1', 'M15', 'M5'].map((tf) => [
-      tf,
-      ending(up.includes(tf) ? RISING : down.includes(tf) ? FALLING : SIDEWAYS, tf),
-    ])
-  );
 const upsideDown = (candles: Map<string, Bar[]>) =>
   new Map([...candles].map(([tf, bars]) => [tf, mirrored(bars)]));
 
@@ -86,32 +53,6 @@ const readOn = (plan: Strategy, bars: Bar[], rest = new Map<string, Bar[]>()) =>
 
 // ---------------------------------------------------------------- The example of the proposal
 
-/** A quiet rise, ten bars down, then a Bullish Engulfing and the bar that confirms it */
-function exampleBars({ volume = 1650, confirmedBy = 6.4 } = {}): Bar[] {
-  const cents = (price: number) => Math.round(price * 100) / 100;
-  let price = 3596;
-  const next = (move: number, up: number, down: number, traded: number): Shape => {
-    const open = price;
-    price += move;
-    return [cents(open), cents(price), up, down, traded];
-  };
-  const rise = [2.6, -1.8, 3.1, -2.2, 1.9, -1.1, 3.4, -2.9, 2.2, -0.8].map((move) => move * 1.35);
-  const fall = [-3.6, 1.2, -4.4, -2.8, 1.5, -3.9, -2.6, 1.1, -3.3, -2.4];
-  const shapes = [
-    ...[...rise, ...rise, ...rise, ...rise].map((move, i) =>
-      next(move, 2.2 + (i % 3) * 0.5, 2.1 + (i % 4) * 0.4, 1000 + (i % 7) * 40)
-    ),
-    ...fall.map((move, i) => next(move, 2 + (i % 3) * 0.6, 2.4 + (i % 2) * 0.7, 1080 + (i % 5) * 30)),
-  ];
-  const at = (from: number, to: number, up: number, down: number, traded: number): Shape =>
-    [cents(price + from), cents(price + to), up, down, traded];
-  shapes.push(
-    at(0, -3.4, 1.3, 1.6, 1090),
-    at(-3.5, 3.9, 0.9, 2.4, volume),
-    at(3.9, confirmedBy, 1.6, 1.9, 1240)
-  );
-  return barsOf(shapes, 'H1', startOf(shapes.length, 'H1'));
-}
 const LARGE = ['MN', 'W1', 'D1']; // +65 together
 const scoreOn = (values: Rules, bars = exampleBars(), rest = others(LARGE)) => {
   const plan = planOf(['CANDLE'], { minConfidenceScore: 0, ...values });
