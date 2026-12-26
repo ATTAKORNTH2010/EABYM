@@ -8,6 +8,7 @@ import type {
   IndicatorConfig,
   MasterPlan,
   PlanCockpitPreset,
+  SessionFilter,
   TradeRecord,
   TradingAccount,
   TriggerCode,
@@ -108,13 +109,17 @@ export interface Account {
   vpsRegion: string | null;
   /** The one it runs on, or ran on last. Empty while its owner has no plan. */
   planId: string | null;
-  /** Empty while it is stopped */
+  /** The markets of the last start. Empty before the first. */
+  session: SessionFilter | null;
+  /** Empty after a stop by hand. A plan that has stopped by itself is still here. */
   run: PlanRun | null;
 }
 
-/** An account that runs on a plan */
+/** A plan that was started on an account */
 export interface PlanRun {
   startedAt: string;
+  /** When its market closes. It stops by itself then. */
+  endsAt: string;
   /** As it was at the start */
   plan: Pick<MasterPlan, 'name' | 'version' | 'symbols' | 'timeframe'>;
   /** The plan was changed since. The next start takes over the new values. */
@@ -123,9 +128,6 @@ export interface PlanRun {
   checkedAt: string | null;
   /** What the check came up against, in Thai */
   checkNote: string | null;
-  nextCheckAt: string;
-  /** A bar closed that should have been checked by now */
-  isLate: boolean;
 }
 
 /** What a running plan found on a bar when it had just closed */
@@ -246,6 +248,8 @@ export interface NewApiKey {
 /** For the Start button */
 export interface PlanChoice {
   planId: string;
+  /** It starts while these are open, and stops when they close */
+  session: SessionFilter;
 }
 
 export interface NewBroker {

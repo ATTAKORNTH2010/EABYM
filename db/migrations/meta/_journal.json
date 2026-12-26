@@ -78,6 +78,13 @@
       "when": 1798291652854,
       "tag": "0010_plan_signals_access",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798323718119,
+      "tag": "0011_market_choice",
+      "breakpoints": true
     }
   ]
 }

@@ -24,7 +24,8 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - Shows the break-even win rate for the chosen R:R, and warns how many customers lose access before a Plan is deleted
   - New Plans appear in Admin Register, ready to be granted to customers
 - **Trading by Plan**
-  - A customer picks a granted Plan, starts it on their own Exness account, and stops it at any time
+  - A customer picks a granted Plan and a market (Asia, London, New York, two in a row, or the whole week), and starts it on their own Exness account while that market is open
+  - It stops by itself when the market closes, and at any time by hand
   - Vercel Schedules and Queues have the running Plans checked seconds after a bar of the Plan's timeframe closes (M15, H1 or H4)
   - Shows every signal with its lot, stop loss and take profit, or the reason why it would not be an order. Recording only: no order is sent
 - **EA Control & Start/Stop (Dashboard)**

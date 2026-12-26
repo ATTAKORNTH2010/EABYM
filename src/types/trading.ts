@@ -252,6 +252,15 @@ export interface PersonalPlanConfig {
   riskGuard: RiskGuardConfig;
 }
 
+/** The markets that a plan runs with: it starts while they are open, and stops when they close */
+export type SessionFilter =
+  | 'all'
+  | 'asian'
+  | 'london'
+  | 'new_york'
+  | 'asian_london'
+  | 'london_ny';
+
 export interface RiskGuardConfig {
   lotMode: 'auto_risk' | 'fixed';
   fixedLot: number;
@@ -262,7 +271,7 @@ export interface RiskGuardConfig {
   maxTradesPerDay: number;
   minRewardRisk: number;
   maxSpreadX: number;
-  sessionFilter: 'all' | 'london_ny' | 'asian_london';
+  sessionFilter: SessionFilter;
   newsFilterMinutes: number;
   flatBy: FlatByRule;
 }

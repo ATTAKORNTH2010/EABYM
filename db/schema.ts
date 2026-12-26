@@ -64,7 +64,14 @@ export const connectionStatus = pgEnum('connection_status', [
 ]);
 export const riskLevel = pgEnum('risk_level', ['low', 'medium', 'high']);
 export const lotMode = pgEnum('lot_mode', ['auto_risk', 'fixed']);
-export const sessionFilter = pgEnum('session_filter', ['all', 'london_ny', 'asian_london']);
+export const sessionFilter = pgEnum('session_filter', [
+  'all',
+  'london_ny',
+  'asian_london',
+  'asian',
+  'london',
+  'new_york',
+]);
 export const flatByRule = pgEnum('flat_by_rule', [
   'none',
   'pre_daily_break',
@@ -499,6 +506,7 @@ export const eaSettings = pgTable(
     hasUnsyncedChanges: boolean().notNull().default(false),
     /** What it runs on now, or ran on last */
     syncedConfigId: uuid().references(() => eaConfigSnapshots.id),
+    /** A plan also stops when its market closes, which nobody writes here: hoursOf() knows when */
     status: botStatus().notNull().default('stopped'),
     /** Uptime counts from here, also while paused */
     startedAt: moment(),

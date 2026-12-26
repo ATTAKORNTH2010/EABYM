@@ -20,17 +20,11 @@ import {
   users,
 } from '../db/schema.js';
 import { planProblems } from '../src/data/knowledgeLibrary.js';
-import {
-  type CheckedTimeframe,
-  closesBetween,
-  nextClose,
-  timeframeProblem,
-} from '../src/data/marketHours.js';
+import { hoursOf, timeframeProblem } from '../src/data/marketHours.js';
 import type {
   AdminData,
   CustomerData,
   PlanInput,
-  PlanRun,
   SignUpChoices,
 } from '../src/types/api.js';
 import { choiceIsGone } from './http.js';
@@ -218,27 +212,6 @@ const openProfit = sql`(
 )`;
 const equity = sql`coalesce(${tradingAccounts.equity}, ${tradingAccounts.balance} + ${tradingAccounts.credit} + ${openProfit})`;
 
-/** The queue may take its time to bring a message, and the check to finish */
-const LATE_AFTER = 2 * 60_000;
-
-function runOf(
-  { startedAt, checkedAt, ...run }: Pick<PlanRun, 'checkNote' | 'hasNewerValues'> &
-    Record<'startedAt' | 'checkedAt', Date | null>,
-  plan: PlanRun['plan']
-): PlanRun {
-  const timeframe = plan.timeframe as CheckedTimeframe; // or it could not have started
-  const now = Date.now();
-  const checkedUntil = (checkedAt ?? startedAt)!.getTime();
-  return {
-    ...run,
-    startedAt: startedAt!.toISOString(),
-    plan,
-    checkedAt: checkedAt?.toISOString() ?? null,
-    nextCheckAt: new Date(nextClose(timeframe, now)).toISOString(),
-    isLate: closesBetween(timeframe, checkedUntil, now - LATE_AFTER).length > 0,
-  };
-}
-
 /** Read as the customer, so the database itself leaves out everybody else's rows */
 export function customerData(db: Database, customerId: string): Promise<CustomerData> {
   return asCustomer(db, customerId, async (tx) => {
@@ -281,6 +254,8 @@ export function customerData(db: Database, customerId: string): Promise<Customer
         latencyMs: brokerConnections.latencyMs,
         vpsRegion: brokerConnections.vpsRegion,
         planId: eaSettings.masterPlanId,
+        // From the last start. In the settings, every change to the plan sets it back.
+        session: eaConfigSnapshots.sessionFilter,
         run: {
           startedAt: eaSettings.startedAt,
           checkedAt: eaSettings.checkedAt,
@@ -297,10 +272,7 @@ export function customerData(db: Database, customerId: string): Promise<Customer
       .from(tradingAccounts)
       .innerJoin(brokerConnections, eq(brokerConnections.tradingAccountId, tradingAccounts.id))
       .leftJoin(eaSettings, eq(eaSettings.tradingAccountId, tradingAccounts.id))
-      .leftJoin(
-        eaConfigSnapshots,
-        and(eq(eaConfigSnapshots.id, eaSettings.syncedConfigId), eq(eaSettings.status, 'running'))
-      )
+      .leftJoin(eaConfigSnapshots, eq(eaConfigSnapshots.id, eaSettings.syncedConfigId))
       .leftJoin(masterPlanVersions, eq(masterPlanVersions.id, eaConfigSnapshots.planVersionId))
       .where(eq(tradingAccounts.customerId, customerId))
       .orderBy(asc(tradingAccounts.createdAt), asc(tradingAccounts.id));
@@ -389,7 +361,18 @@ export function customerData(db: Database, customerId: string): Promise<Customer
       accounts: accounts.map(({ run, runsOn, ...account }) => ({
         ...account,
         syncedAt: account.syncedAt?.toISOString() ?? null,
-        run: run && runsOn && runOf(run, runsOn),
+        run:
+          run?.startedAt && runsOn && account.session
+            ? {
+                ...run,
+                startedAt: run.startedAt.toISOString(),
+                endsAt: new Date(
+                  hoursOf(account.session, run.startedAt.getTime()).closes
+                ).toISOString(),
+                checkedAt: run.checkedAt?.toISOString() ?? null,
+                plan: runsOn,
+              }
+            : null,
       })),
       openOrders: openOrders.map((order) => ({
         ...order,

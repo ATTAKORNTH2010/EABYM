@@ -17,6 +17,7 @@ export const ClosedBar = z.object({ timeframe: z.enum(CHECKED_TIMEFRAMES), close
 export type ClosedBar = z.infer<typeof ClosedBar>;
 
 export interface Clock {
+  now(): number;
   /** Has the bars of a timeframe checked, from the next one that closes */
   start(timeframe: CheckedTimeframe): Promise<void>;
   /** Until a plan starts on it again */
@@ -48,6 +49,7 @@ export async function onSchedule(name: string, scheduledAt: number): Promise<voi
 }
 
 const onVercel: Clock = {
+  now: Date.now,
   async start(timeframe) {
     await Schedules.enable({ name: scheduleOf(timeframe) });
     await announceHourAfter(Date.now(), timeframe); // Its first round comes too late for some
@@ -58,6 +60,6 @@ const onVercel: Clock = {
 };
 
 /** Nothing is checked on Preview and localhost, whose database shares the free hours with Production */
-const standingStill: Clock = { start: async () => {}, stop: async () => {} };
+const standingStill: Clock = { now: Date.now, start: async () => {}, stop: async () => {} };
 
 export const clock = process.env.VERCEL_ENV === 'production' ? onVercel : standingStill;

@@ -12,7 +12,7 @@ import {
   planSignals,
   tradingAccounts,
 } from '../db/schema.js';
-import { type CheckedTimeframe, isInSession, SESSION_FILTERS } from '../src/data/marketHours.js';
+import { type CheckedTimeframe, closesBefore, hoursOf } from '../src/data/marketHours.js';
 import type { Clock, ClosedBar } from './clock.js';
 import { changePlans } from './ea-settings.js';
 import { type Connection, connectionTo, ExnessRefusal, snapshotOf } from './exness.js';
@@ -26,7 +26,8 @@ const MINUTE = 60_000;
 /** Minutes after the close. Later than this, the price can be far from where the signal was. */
 const LATEST = 5;
 
-const runningOn = (db: Database | Transaction, timeframe: CheckedTimeframe) =>
+/** Also those that have stopped since because their market closed */
+const startedOn = (db: Database | Transaction, timeframe: CheckedTimeframe) =>
   db
     .select({
       accountNumber: tradingAccounts.accountNumber,
@@ -44,9 +45,14 @@ const runningOn = (db: Database | Transaction, timeframe: CheckedTimeframe) =>
     .innerJoin(brokerConnections, eq(brokerConnections.tradingAccountId, tradingAccounts.id))
     .where(and(eq(eaSettings.status, 'running'), eq(masterPlanVersions.timeframe, timeframe)));
 
+type Run = Awaited<ReturnType<typeof startedOn>>[number];
+/** When its market closes. The bar that closes just then is not checked any more. */
+const endOf = ({ startedAt, config }: Run) =>
+  hoursOf(config.sessionFilter, startedAt!.getTime()).closes;
+
 /** A plan on an account, and the bar it is checked on */
 interface Check {
-  run: Awaited<ReturnType<typeof runningOn>>[number];
+  run: Run;
   closedAt: number;
   now: () => number;
 }
@@ -55,24 +61,27 @@ interface Check {
 export async function checkPlans(
   db: Database,
   clock: Clock,
-  { timeframe, closedAt }: ClosedBar,
-  now = Date.now
+  { timeframe, closedAt }: ClosedBar
 ): Promise<void> {
   let isDone = false;
   try {
-    const running = await runningOn(db, timeframe);
-    if (running.length === 0) {
-      await changePlans(db, async (tx) => {
-        // Again, as somebody may have just started one
-        if ((await runningOn(tx, timeframe)).length === 0) await clock.stop(timeframe);
-      });
-      return;
-    }
-    const due = running.filter(({ startedAt }) => startedAt!.getTime() < closedAt);
+    const started = await startedOn(db, timeframe);
+    const due = started.filter(
+      (run) => run.startedAt!.getTime() < closedAt && closedAt < endOf(run)
+    );
+    const { now } = clock;
     const checks = await Promise.all(due.map((run) => checkAccount(db, { run, closedAt, now })));
     isDone = !checks.includes(false);
     const bar = `${timeframe} bar of ${new Date(closedAt).toISOString()}`;
     console.log(`${bar}: ${due.length} plans, ${Math.round((now() - closedAt) / 1000)} s after it closed`);
+
+    const waitsForMore = (run: Run) => closesBefore(timeframe, closedAt, endOf(run)).length > 0;
+    if (!started.some(waitsForMore)) {
+      await changePlans(db, async (tx) => {
+        // Again, as somebody may have just started one
+        if (!(await startedOn(tx, timeframe)).some(waitsForMore)) await clock.stop(timeframe);
+      });
+    }
   } catch (error) {
     logFailure(`Checking ${timeframe} bars`, error);
   }
@@ -192,16 +201,12 @@ type Verdict = Pick<
 /** Exness is only asked for the order when nothing else speaks against it */
 async function verdictOn(
   { filters }: Signal,
-  { run: { config }, closedAt, now }: Check,
+  { closedAt, now }: Check,
   orderNow: () => Promise<Order | { refusal: string }>
 ): Promise<Verdict> {
   const against = filters.filter(({ passed }) => !passed).map(({ code }) => code);
   if (against.length > 0) {
     return { outcome: 'filtered', reason: `ตัวกรองไม่ผ่าน: ${against.join(', ')}` };
-  }
-  if (!isInSession(config.sessionFilter, closedAt)) {
-    const { name } = SESSION_FILTERS[config.sessionFilter];
-    return { outcome: 'blocked', reason: `อยู่นอกช่วงเวลา ${name}` };
   }
   const late = Math.floor((now() - closedAt) / MINUTE);
   if (late >= LATEST) {
