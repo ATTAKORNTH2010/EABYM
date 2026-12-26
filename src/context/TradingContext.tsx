@@ -14,6 +14,7 @@ import type {
   NewCustomer,
   NewPassword,
   NewSignUp,
+  PlanChoice,
   PlanInput,
   ProfileChange,
   SavedPlan,
@@ -21,7 +22,13 @@ import type {
   SignUp,
   SignUpChoices,
 } from '../types/api';
-import type { MasterPlan, NavTab, ToastMessage, UserRole } from '../types/trading';
+import type {
+  MasterPlan,
+  NavTab,
+  SessionFilter,
+  ToastMessage,
+  UserRole,
+} from '../types/trading';
 
 interface TradingContextValue {
   // Sign-in
@@ -57,7 +64,7 @@ interface TradingContextValue {
   /** Also happens by itself, every minute that the account is on screen */
   refreshAccount: (account: Account) => void;
   disconnectExness: (account: Account) => Promise<boolean>;
-  startPlan: (account: Account, plan: CustomerPlan) => void;
+  startPlan: (account: Account, plan: CustomerPlan, session: SessionFilter) => void;
   stopPlan: (account: Account) => void;
 
   // Admin
@@ -338,13 +345,10 @@ export const TradingProvider: React.FC<{
       `เลิกเชื่อมต่อบัญชี #${accountNumber} แล้ว`
     );
 
-  const startPlan = ({ id }: Account, plan: CustomerPlan) =>
-    void changeMine(
-      'POST',
-      `me/accounts/${id}/start`,
-      { planId: plan.id },
-      `เริ่ม ${plan.name} แล้ว`
-    );
+  const startPlan = ({ id }: Account, plan: CustomerPlan, session: SessionFilter) => {
+    const choice: PlanChoice = { planId: plan.id, session };
+    void changeMine('POST', `me/accounts/${id}/start`, choice, `เริ่ม ${plan.name} แล้ว`);
+  };
 
   const stopPlan = ({ id }: Account) =>
     void changeMine('POST', `me/accounts/${id}/stop`, undefined, 'หยุด Plan แล้ว');

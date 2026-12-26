@@ -156,6 +156,7 @@ test('connecting shows the account, its open orders and its history', async () =
       latencyMs: account.latencyMs,
       vpsRegion: null,
       planId: data.plans[0].id,
+      session: null,
       run: null,
     },
   ]);

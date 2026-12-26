@@ -8,6 +8,7 @@ import { eq, inArray } from 'drizzle-orm';
 import * as t from '../db/schema.js';
 import type { CheckedTimeframe } from '../src/data/marketHours.js';
 import type { CustomerData, PlanInput, SavedPlan } from '../src/types/api.js';
+import type { SessionFilter } from '../src/types/trading.js';
 import { connectionTo, loadSigningKey } from './exness.js';
 import { instrumentsOf, marketOf } from './exness-market.js';
 import type { FakeAccount, FakeSymbol } from './fake-exness.js';
@@ -38,6 +39,15 @@ afterEach(async () => {
 
 const HOUR = 3_600_000;
 const iso = (moment: number) => new Date(moment).toISOString();
+
+/** 9:00 UTC on a Wednesday in winter: Asia has just closed, and New York opens four hours later */
+const NOW = END - HOUR;
+const [LONDON_CLOSES, NEW_YORK_CLOSES] = [NOW + 8 * HOUR, NOW + 13 * HOUR];
+let clockTime = NOW;
+clock.now = () => clockTime;
+afterEach(() => {
+  clockTime = NOW;
+});
 
 // ---------------------------------------------------------------- What everybody starts with
 
@@ -95,28 +105,25 @@ async function ready(
     id,
     planId,
     path,
-    start: () => customer.browser.call('POST', `${path}/start`, { planId }),
+    start: (session: SessionFilter = 'london_ny') =>
+      customer.browser.call('POST', `${path}/start`, { planId, session }),
     /** What the page shows about it */
     async shown() {
       const { accounts, signals } = (await customer.browser.session()).customer!;
-      return { run: accounts[0].run, signals };
+      const [{ run, session }] = accounts;
+      return { run, session, signals };
     },
   };
 }
 async function running(...setup: Parameters<typeof ready>) {
   const customer = await ready(...setup);
   assert.equal((await customer.start()).status, 200);
-  // As if it was before the bars of the example, which are older than this test
-  await db
-    .update(t.eaSettings)
-    .set({ startedAt: new Date(END - HOUR) })
-    .where(eq(t.eaSettings.tradingAccountId, customer.id));
   return customer;
 }
 
 /** The queue brings the message some seconds after the bar closed */
 const check = (seconds = 7, closedAt = END, timeframe: CheckedTimeframe = 'H1') =>
-  checkPlans(db, clock, { timeframe, closedAt }, () => closedAt + seconds * 1000);
+  checkPlans(db, { ...clock, now: () => closedAt + seconds * 1000 }, { timeframe, closedAt });
 const checkAgain = { message: 'This bar has to be checked again' };
 
 // ---------------------------------------------------------------- Signals
@@ -124,19 +131,18 @@ const checkAgain = { message: 'This bar has to be checked again' };
 test('a plan finds the example of docs/strategy.md, once', async () => {
   const { id, shown } = await running();
   assert.deepEqual(clockLog, ['start H1']);
-  const { run, signals: none } = await shown();
-  assert.deepEqual(none, []);
-  assert.deepEqual(run, {
-    startedAt: iso(END - HOUR),
-    plan: { name: 'แผนทดสอบ', version: 'v1', symbols: ['XAUUSD'], timeframe: 'H1' },
-    hasNewerValues: false,
-    checkedAt: null,
-    checkNote: null,
-    nextCheckAt: run?.nextCheckAt,
-    isLate: true, // this bar closed long ago
+  assert.deepEqual(await shown(), {
+    session: 'london_ny',
+    run: {
+      startedAt: iso(NOW),
+      endsAt: iso(NEW_YORK_CLOSES),
+      plan: { name: 'แผนทดสอบ', version: 'v1', symbols: ['XAUUSD'], timeframe: 'H1' },
+      hasNewerValues: false,
+      checkedAt: null,
+      checkNote: null,
+    },
+    signals: [],
   });
-  const untilNext = Date.parse(run!.nextCheckAt) - Date.now();
-  assert.ok(untilNext > -60_000 && untilNext < 3 * 24 * HOUR);
 
   await check();
   const after = await shown();
@@ -183,12 +189,8 @@ test('what speaks against a signal is kept with it', async () => {
     [['CANDLE', true], ['EMA', false]]
   );
 
-  const later = 14 * HOUR; // midnight in London, when New York has closed too
-  const overnight = rising();
-  overnight.bars!.set('H1', exampleBars().map((bar) => ({ ...bar, time: bar.time + later })));
   const { point_digits: _digits, ...vague } = gold;
-  const cases: [reason: RegExp, FakeAccount, ...Parameters<typeof check>][] = [
-    [/^อยู่นอกช่วงเวลา ลอนดอน/, holding('3000', { XAUUSD: overnight }), 7, END + later],
+  const cases: [reason: RegExp, FakeAccount, seconds?: number][] = [
     [/ช้าไป 5 นาที/, holding('3000'), 5 * 60 + 1],
     [/Equity น้อยไป/, holding('1000')],
     [/Spread กว้าง 4 /, holding('3000', { XAUUSD: { ...rising(), usualSpread: 0.05 } })],
@@ -200,10 +202,10 @@ test('what speaks against a signal is kept with it', async () => {
     ],
     [/ไม่ครบ$/, holding('3000', { XAUUSD: { ...rising(), conditions: vague } })],
   ];
-  for (const [reason, held, ...when] of cases) {
+  for (const [reason, held, seconds] of cases) {
     await db.delete(t.planSignals);
     Object.assign(account, held);
-    await check(...when);
+    await check(seconds);
     const [signal, ...rest] = (await shown()).signals;
     assert.deepEqual([signal.outcome, signal.lot, rest], ['blocked', null, []], String(reason));
     assert.match(signal.reason!, reason);
@@ -361,17 +363,95 @@ test('Start refuses what cannot run', async () => {
   assert.deepEqual(clockLog, []);
 });
 
+test('Start waits until the market is open', async () => {
+  const [hourly, slow] = await Promise.all([
+    ready(),
+    ready(undefined, planOf(['CANDLE'], { slRule: 'invalidation_atr' }, 'H4')),
+  ]);
+  const saturday = NOW + 3 * 24 * HOUR;
+  for (const [customer, session, now, reason] of [
+    [hourly, 'new_york', NOW, /^ตลาดนิวยอร์กปิดอยู่ เริ่มได้ตั้งแต่ 07 ม\.ค\. 2026 20:00 น\.$/],
+    [hourly, 'asian', NOW, /^ตลาดเอเชียปิดอยู่ .* 08 ม\.ค\. 2026 07:00/],
+    [hourly, 'all', saturday, /^ทุกตลาดปิดอยู่ .* 12 ม\.ค\. 2026 05:00/],
+    [hourly, 'london', LONDON_CLOSES, /^ตลาดลอนดอนปิดอยู่ .* 08 ม\.ค\. 2026 15:00/],
+    // It is open, but every bar that is left closes after it, or together with it
+    [hourly, 'london', LONDON_CLOSES - HOUR, /^ไม่เหลือแท่ง H1 ที่จะปิดก่อนตลาดลอนดอนปิด/],
+    [slow, 'london', LONDON_CLOSES - HOUR, /^ไม่เหลือแท่ง H4 ที่จะปิดก่อนตลาดลอนดอนปิด/],
+  ] as const) {
+    clockTime = now;
+    const { status, data } = await customer.start(session);
+    assert.equal(status, 409, data.error);
+    assert.match(data.error, reason);
+    const { run, session: last } = await customer.shown();
+    assert.deepEqual([run, last], [null, null]);
+  }
+
+  // A minute earlier there is a bar left, for both of them
+  clockTime = LONDON_CLOSES - HOUR - 60_000;
+  for (const { start } of [hourly, slow]) assert.equal((await start('london')).status, 200);
+  assert.deepEqual(clockLog, ['start H1', 'start H4']);
+});
+
+test('a plan stops by itself when its market closes', async () => {
+  const [london, both] = await Promise.all([ready(), running()]);
+  assert.equal((await london.start('london')).status, 200);
+  const lastBar = LONDON_CLOSES - HOUR;
+  const [checked, atTheEnd] = [iso(lastBar + 7_000), iso(LONDON_CLOSES)];
+
+  // The bar that closes together with the market is not checked any more
+  await check(7, lastBar);
+  await check(7, LONDON_CLOSES);
+  const { run, session } = await london.shown();
+  assert.deepEqual([session, run?.endsAt, run?.checkedAt], ['london', atTheEnd, checked]);
+  const { run: goesOn } = await both.shown();
+  assert.deepEqual(
+    [goesOn?.endsAt, goesOn?.checkedAt],
+    [iso(NEW_YORK_CLOSES), iso(LONDON_CLOSES + 7_000)]
+  );
+
+  // It counts as running until the last moment, and then another one can start
+  clockTime = LONDON_CLOSES - 1;
+  assert.match((await london.start('london_ny')).data.error, /ทำงานอยู่/);
+  clockTime = LONDON_CLOSES;
+  assert.equal((await london.start('new_york')).status, 200);
+  const { run: next, session: chosen } = await london.shown();
+  assert.deepEqual(
+    [chosen, next?.startedAt, next?.endsAt, next?.checkedAt],
+    ['new_york', atTheEnd, iso(NEW_YORK_CLOSES), null]
+  );
+});
+
+test('the clock stops after the last bar that somebody waits for', async ({ mock }) => {
+  const [london, both] = await Promise.all([ready(), running()]);
+  assert.equal((await london.start('london')).status, 200);
+  clockLog.length = 0;
+  await check(7, LONDON_CLOSES - HOUR);
+  assert.deepEqual(clockLog, []);
+  await both.browser.ask('POST', `${both.path}/stop`);
+
+  // If that fails, the bar is still done: the clock goes on to the next one, which tries again
+  const broken = mock.method(clock, 'stop', () => Promise.reject(new Error('no clock')));
+  log.length = 0;
+  await check(20, LONDON_CLOSES - HOUR);
+  assert.match(log.splice(0).join(), /Checking H1 bars failed: Error: no clock$/);
+  broken.mock.restore();
+  await check(7, LONDON_CLOSES);
+  assert.deepEqual(clockLog, ['stop H1']);
+});
+
 test('a plan runs on one’s own account, and only if it was granted', async () => {
   const customer = await ready();
   const other = await ready();
   const { browser: first } = await signedIn(FIRST);
+  const session = 'london_ny';
   for (const [browser, method, planId] of [
     [customer.browser, 'start', other.planId],
     [other.browser, 'start', customer.planId],
     [other.browser, 'start', other.planId],
     [first, 'stop', null],
   ] as const) {
-    const { status } = await browser.call('POST', `${customer.path}/${method}`, { planId });
+    const body = { planId, session };
+    const { status } = await browser.call('POST', `${customer.path}/${method}`, body);
     assert.equal(status, 409);
   }
   assert.equal((await customer.shown()).run, null);
@@ -432,20 +512,24 @@ test('whatever takes the plan, the key or the customer away stops it', async () 
 });
 
 test('a new version of the plan waits for the next start', async () => {
-  const { browser, path, planId, shown, start } = await running();
+  const { browser, path, planId, shown, start } = await ready();
+  assert.equal((await start('london')).status, 200);
   const changed = inputOf(planOf(['CANDLE'], { minConfidenceScore: 5, slRule: 'invalidation_atr' }));
   await admin.ask('PUT', `/api/admin/plans/${planId}`, { ...changed, version: 'v2' });
-  const { run } = await shown();
-  assert.deepEqual([run?.plan.version, run?.hasNewerValues], ['v1', true]);
+  const { run, session } = await shown();
+  assert.deepEqual([run?.plan.version, run?.hasNewerValues, session], ['v1', true, 'london']);
   await check();
   assert.equal((await shown()).signals.length, 1); // the new values want a score of 5
 
   await browser.ask<CustomerData>('POST', `${path}/stop`);
+  const stopped = await shown();
+  assert.deepEqual([stopped.run, stopped.session], [null, 'london']); // for the next start
+  clockTime = END + 1;
   assert.equal((await start()).status, 200);
   await check(); // on a bar that closed before the start
   const { run: anew } = await shown();
   assert.deepEqual(
-    [anew?.plan.version, anew?.hasNewerValues, anew?.checkedAt, anew?.isLate],
-    ['v2', false, null, false]
+    [anew?.plan.version, anew?.hasNewerValues, anew?.checkedAt],
+    ['v2', false, null]
   );
 });

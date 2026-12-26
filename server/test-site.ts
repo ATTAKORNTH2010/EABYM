@@ -26,6 +26,7 @@ export let api: (request: Request) => Promise<Response>;
 /** What the clock was told, instead of a real one */
 export const clockLog: string[] = [];
 export const clock: Clock = {
+  now: Date.now,
   start: async (timeframe) => void clockLog.push(`start ${timeframe}`),
   stop: async (timeframe) => void clockLog.push(`stop ${timeframe}`),
 };
