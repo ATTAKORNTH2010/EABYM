@@ -336,7 +336,7 @@ export const AdminRegisterView: React.FC<{ admin: AdminData }> = ({ admin }) => 
                         {plan.name}
                       </p>
                       <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                        {plan.symbols.join('/')} • {plan.timeframe} • {plan.monthlyReturnRange}
+                        {plan.symbols.join(', ')} • {plan.timeframe} • {plan.monthlyReturnRange}
                       </p>
                       <div className="mt-1.5">
                         <RiskBadge level={plan.riskLevel} />

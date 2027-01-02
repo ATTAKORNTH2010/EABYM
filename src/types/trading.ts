@@ -231,7 +231,10 @@ export interface MasterPlan {
   profitFactor: number | null;
   minCapitalUsd: number;
   activeSubscribers: number;
+  /** What it is: when it opens an order, and where the stop loss and the take profit go */
   description: string;
+  /** The market it is for, and when to leave it alone. Empty until an Admin writes it. */
+  situation: string | null;
   defaultLot: number;
   defaultRiskPercent: number;
   defaultMaxOrders: number;

@@ -203,6 +203,7 @@ export type CustomerPlan = Pick<
   | 'monthlyReturnRange'
   | 'minCapitalUsd'
   | 'description'
+  | 'situation'
   | 'defaultRiskPercent'
   | 'defaultMaxOrders'
 > & {

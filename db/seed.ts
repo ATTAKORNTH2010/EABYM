@@ -3,6 +3,7 @@
  * Refuses to touch a database that is not labelled "preview". Run it with: npm run db:seed
  */
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { computePlanConfigHash, createDefaultCockpitPreset } from '../src/data/knowledgeLibrary';
@@ -57,6 +58,9 @@ function toMoment(thai: string): Date {
 
 const withoutHash = (ticket: string) => ticket.replace('#', '');
 
+/** The migration that brings the ten market plans. It ran before the truncate below clears them. */
+const MARKET_PLANS_SQL = new URL('./migrations/0013_market_plans.sql', import.meta.url);
+
 export async function seed(client: Client): Promise<void> {
   const { label } = await readLabel(client);
   if (label !== 'preview') {
@@ -85,6 +89,7 @@ export async function seed(client: Client): Promise<void> {
   await toDatabase(client).transaction(async (tx) => {
     // Reaches every table but package_tiers, which the migrations fill
     await tx.execute(sql`truncate users, sign_ups, master_plans, brokers cascade`);
+    await tx.execute(sql.raw(await readFile(MARKET_PLANS_SQL, 'utf8')));
 
     await tx.insert(tables.users).values(
       people.map((person, i) => ({

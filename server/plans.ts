@@ -21,7 +21,7 @@ import {
 import { riskGuardOfPlan } from '../src/data/riskGuard.js';
 import type { PlanInput } from '../src/types/api.js';
 import { changePlans, followGrants, unsyncedNow } from './ea-settings.js';
-import { choiceIsGone, text } from './http.js';
+import { choiceIsGone, optionalText, text } from './http.js';
 
 const between = (min: number, max: number) => z.number().min(min).max(max);
 const whole = (min: number, max: number) => z.int().min(min).max(max);
@@ -122,6 +122,7 @@ export const Plan = z
     monthlyReturnRange: text(40),
     minCapitalUsd: between(0, 1_000_000_000),
     description: text(2000),
+    situation: optionalText(2000),
     defaultLot: between(0.01, 1),
     defaultRiskPercent: between(0.5, 5),
     defaultMaxOrders: whole(1, 10),

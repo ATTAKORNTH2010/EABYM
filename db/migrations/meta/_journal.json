@@ -85,6 +85,20 @@
       "when": 1798323718119,
       "tag": "0011_market_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798884551838,
+      "tag": "0012_plan_situation",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798884638246,
+      "tag": "0013_market_plans",
+      "breakpoints": true
     }
   ]
 }

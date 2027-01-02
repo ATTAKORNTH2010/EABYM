@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { desc, eq, sql } from 'drizzle-orm';
 import * as t from '../db/schema.js';
 import { computePlanConfigHash } from '../src/data/knowledgeLibrary.js';
+import { MARKET_PLANS } from '../src/data/marketPlans.js';
 import { MASTER_PLANS } from '../src/data/mockData';
 import { riskGuardOfPlan } from '../src/data/riskGuard.js';
 import type {
@@ -588,8 +589,7 @@ function asInput(plan: MasterPlan): PlanInput {
 
 test('a plan is stored as it was sent, with the HASH shown in the Cockpit', async () => {
   const { browser: admin, id: adminId } = await signedIn(ADMIN);
-  for (const sample of MASTER_PLANS) {
-    const sent = asInput(sample);
+  for (const sent of [...MASTER_PLANS.map(asInput), MARKET_PLANS[0]]) {
     const { planId, admin: data } = await admin.ask<SavedPlan>('POST', '/api/admin/plans', sent);
     const saved = data.plans.find((plan) => plan.id === planId)!;
     assert.deepEqual(asInput(saved), sent);
@@ -598,7 +598,7 @@ test('a plan is stored as it was sent, with the HASH shown in the Cockpit', asyn
     assert.equal(saved.activeSubscribers, 0);
     const [version] = await versionsOf(planId);
     assert.equal(version.configHash, computePlanConfigHash(saved));
-    assert.equal(version.configHash, computePlanConfigHash(sample));
+    assert.equal(version.configHash, computePlanConfigHash(sent));
     assert.equal(version.createdBy, adminId);
     await admin.ask('DELETE', `/api/admin/plans/${planId}`);
   }
@@ -634,6 +634,7 @@ test('a plan outside the limits of the Cockpit is refused', async () => {
   const tooHigh = { ...indicator, params: [{ ...param, value: param.max + 1 }] };
   const changes: Record<string, object> = {
     name: { name: ' ' },
+    situation: { situation: undefined }, // from a page that was opened before there was one
     symbols: { symbols: [] },
     'symbols.0': { symbols: ['DOGEUSD'] },
     indicators: { indicators: [] },
@@ -839,6 +840,7 @@ test('a customer sees the plans they were granted, as they are now', async () =>
     monthlyReturnRange: plan.monthlyReturnRange,
     minCapitalUsd: plan.minCapitalUsd,
     description: plan.description,
+    situation: plan.situation,
     defaultRiskPercent: plan.defaultRiskPercent,
     defaultMaxOrders: plan.defaultMaxOrders,
     indicators: plan.indicators

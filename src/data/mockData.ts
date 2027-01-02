@@ -479,6 +479,7 @@ export const MASTER_PLANS: MasterPlan[] = [
     activeSubscribers: 1420,
     description:
       'กลยุทธ์จับจังหวะย่อตัวตามเทรนด์หลักด้วย EMA Crossover ผสานตัวกรอง RSI ป้องกันการเข้าปลายเทรนด์ และปรับ Stop Loss อัตโนมัติตามความผันผวน ATR',
+    situation: null,
     defaultLot: 0.1,
     defaultRiskPercent: 1.5,
     defaultMaxOrders: 4,
@@ -717,6 +718,7 @@ export const MASTER_PLANS: MasterPlan[] = [
     activeSubscribers: 985,
     description:
       'เน้นถือออเดอร์ตามแนวโน้มใหญ่บน Timeframe H1 ใช้ Multi-EMA และ MACD ยืนยัน ลดจำนวนการเข้าออเดอร์แต่เน้น Risk:Reward สูงกว่า 1:2',
+    situation: null,
     defaultLot: 0.08,
     defaultRiskPercent: 1.0,
     defaultMaxOrders: 3,
@@ -876,6 +878,7 @@ export const MASTER_PLANS: MasterPlan[] = [
     activeSubscribers: 672,
     description:
       'จับจุดกลับตัวเมื่อราคาออกนอกกรอบ Bollinger Bands + RSI สุดโต่ง วางไม้แก้แบบคุมความเสี่ยงด้วย Dynamic ATR Step และจำกัดจำนวนไม้สูงสุด',
+    situation: null,
     defaultLot: 0.05,
     defaultRiskPercent: 2.0,
     defaultMaxOrders: 6,
@@ -976,6 +979,7 @@ export const MASTER_PLANS: MasterPlan[] = [
     activeSubscribers: 530,
     description:
       'คำนวณกรอบ High/Low ของตลาดเอเชียและรอจังหวะเบรกเอาท์พร้อม Volume & ATR Expansion ในช่วงเปิดตลาดลอนดอน ไม่ถือออเดอร์ข้ามคืน',
+    situation: null,
     defaultLot: 0.12,
     defaultRiskPercent: 1.5,
     defaultMaxOrders: 2,

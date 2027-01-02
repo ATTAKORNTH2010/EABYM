@@ -1,5 +1,5 @@
 /** Where a customer starts a plan and sees what it finds. Nothing here opens an order yet. */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -21,6 +21,7 @@ import { DEFAULT_RISK_GUARD } from '../../data/riskGuard';
 import { formatHours, formatMoment, formatSecond } from '../../format';
 import type { Account, CustomerData, CustomerPlan } from '../../types/api';
 import type { SessionFilter } from '../../types/trading';
+import { PlanTexts } from '../common/PlanTexts';
 import { BotStatusBadge } from '../common/StatusBadge';
 import { Card } from './Card';
 import { SignalList } from './SignalList';
@@ -172,7 +173,7 @@ const Option: React.FC<Choosable & { group: string; children: React.ReactNode }>
   children,
 }) => (
   <label
-    className={`flex cursor-pointer gap-3 rounded-xl border p-3.5 transition has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-500/50 ${
+    className={`flex cursor-pointer scroll-mt-20 scroll-mb-24 gap-3 rounded-xl border p-3.5 transition has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-500/50 ${
       isChosen
         ? 'border-sky-500/60 bg-sky-500/[0.07]'
         : 'border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50'
@@ -191,6 +192,7 @@ const Option: React.FC<Choosable & { group: string; children: React.ReactNode }>
   </label>
 );
 
+/** In a few lines, as there can be many. All of it only for the one that is chosen. */
 const PlanOption: React.FC<Choosable & { plan: CustomerPlan }> = ({ plan, ...choice }) => {
   const filters = plan.indicators.filter(({ code }) => code !== plan.trigger);
   return (
@@ -201,20 +203,26 @@ const PlanOption: React.FC<Choosable & { plan: CustomerPlan }> = ({ plan, ...cho
           {plan.version}
         </span>
       </span>
-      <span className="block font-semibold">
+      <span className="block font-semibold break-words">{plan.subtitle}</span>
+      <span className="block text-slate-500 dark:text-slate-400">
         {plan.symbols.join(', ')} • {plan.timeframe}
-      </span>
-      <span className="block">
-        จับจังหวะด้วย {plan.trigger ?? '-'}
-        {filters.length > 0 && ` • ตัวกรอง ${filters.map(({ code }) => code).join(', ')}`}
-      </span>
-      <span className="block">
-        เสี่ยง {plan.defaultRiskPercent}% ของ Equity ต่อไม้ • TP ไกล {plan.minRewardRisk} เท่าของ
-        SL
       </span>
       {plan.cannotRun && (
         <span className="block font-medium text-amber-700 dark:text-amber-300">
           ยังเริ่มไม่ได้: {plan.cannotRun}
+        </span>
+      )}
+      {choice.isChosen && (
+        <span className="block space-y-2.5 pt-1.5">
+          <PlanTexts description={plan.description} situation={plan.situation} />
+          <span className="block">
+            จับจังหวะด้วย {plan.trigger ?? '-'}
+            {filters.length > 0 && ` • ตัวกรอง ${filters.map(({ code }) => code).join(', ')}`}
+          </span>
+          <span className="block">
+            เสี่ยง {plan.defaultRiskPercent}% ของ Equity ต่อไม้ • TP ไกล {plan.minRewardRisk}{' '}
+            เท่าของ SL • ทุนแนะนำ ${plan.minCapitalUsd.toLocaleString('en-US')}
+          </span>
         </span>
       )}
     </Option>
@@ -256,6 +264,13 @@ const PlanChoice: React.FC<{
   const { startPlan, isBusy } = useTrading();
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [pickedMarket, setPickedMarket] = useState<SessionFilter | null>(null);
+  const planList = useRef<HTMLFieldSetElement>(null);
+  // The texts of the last one fold up above it, which can push it off the screen
+  useEffect(() => {
+    if (!pickedId) return;
+    const picked = planList.current?.querySelector('label:has(:checked)');
+    picked?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [pickedId]);
   const isRunning = account.run !== null && !progressOf(account.run, now).hasEnded;
 
   const chosenId = (isRunning ? null : pickedId) ?? account.planId;
@@ -272,7 +287,7 @@ const PlanChoice: React.FC<{
           ยังไม่มีสิทธิ์ Plan กรุณาติดต่อ Admin
         </p>
       )}
-      <fieldset disabled={!canEdit || isRunning} className="grid gap-2.5">
+      <fieldset ref={planList} disabled={!canEdit || isRunning} className="grid gap-2.5">
         <legend className="sr-only">Plan ที่จะใช้กับบัญชีนี้</legend>
         {plans.map((plan) => (
           <PlanOption
