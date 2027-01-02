@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { eq } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { computePlanConfigHash } from '../src/data/knowledgeLibrary';
+import { MARKET_PLANS } from '../src/data/marketPlans';
 import {
   INITIAL_ACCOUNTS,
   INITIAL_BROKERS,
@@ -136,6 +137,7 @@ test('master plans keep every Cockpit value and their HASH', async () => {
       minCapitalUsd: row.minCapitalUsd,
       activeSubscribers: grants.filter((grant) => grant.masterPlanId === row.masterPlanId).length,
       description: row.description,
+      situation: row.situation,
       defaultLot: row.defaultLot,
       defaultRiskPercent: row.defaultRiskPercent,
       defaultMaxOrders: row.defaultMaxOrders,
@@ -147,6 +149,27 @@ test('master plans keep every Cockpit value and their HASH', async () => {
     assert.equal(computePlanConfigHash(stored), computePlanConfigHash(plan));
     assert.equal(row.configHash, computePlanConfigHash(plan));
   }
+});
+
+test('the ten market plans are in the database as marketPlans.ts has them', async () => {
+  const rows = await db
+    .select({ version: t.masterPlanVersions })
+    .from(t.masterPlans)
+    .innerJoin(t.masterPlanVersions, eq(t.masterPlanVersions.masterPlanId, t.masterPlans.id))
+    .where(isNull(t.masterPlanVersions.createdBy))
+    .orderBy(t.masterPlans.createdAt);
+  assert.equal(rows.length, MARKET_PLANS.length);
+  for (const [i, plan] of MARKET_PLANS.entries()) {
+    const { versionLabel: version, configHash, ...row } = rows[i].version;
+    const stored = { ...row, version };
+    assert.deepEqual({ ...stored, ...plan }, stored, plan.name);
+    assert.equal(configHash, computePlanConfigHash(plan));
+    assert.equal(configHash, computePlanConfigHash(stored)); // so its settings are in this order too
+  }
+  const ids = rows.map(({ version }) => version.masterPlanId);
+  const grants = await db.select().from(t.customerPlanGrants);
+  const ticked = await db.select().from(t.packageTierPlans);
+  assert.ok(![...grants, ...ticked].some(({ masterPlanId }) => ids.includes(masterPlanId)));
 });
 
 test('customers, accounts, brokers and orders come back as they were', async () => {

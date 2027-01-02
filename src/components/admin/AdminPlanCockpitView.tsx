@@ -67,6 +67,7 @@ function planToDraft(plan: MasterPlan): PlanDraft {
     version: plan.version,
     subtitle: plan.subtitle,
     description: plan.description,
+    situation: plan.situation,
     masterName: plan.masterName,
     masterBadge: plan.masterBadge,
     riskLevel: plan.riskLevel,
@@ -109,6 +110,7 @@ function createEmptyDraft(masterName: string): PlanDraft {
     subtitle: 'แผนสร้างใหม่จากคลังความรู้ Basic-Trade + Day-Trader Risk Gate',
     description:
       'ผสานการอ่านโครงสร้างตลาด MTF + แท่งเทียนยืนยันแท่งปิด (shift 1) และผ่าน Risk Gate คุม R:R และลิมิตรายวันก่อนเปิดออเดอร์ทุกไม้',
+    situation: null,
     masterName,
     masterBadge: 'KB Certified',
     riskLevel: 'medium',
@@ -936,6 +938,36 @@ export const AdminPlanCockpitView: React.FC<{ admin: AdminData }> = ({ admin }) 
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-200"
             />
           </div>
+        </div>
+
+        {/* What customers read when they choose between their plans */}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {(
+            [
+              {
+                field: 'description',
+                label: 'คำจำกัดความ',
+                hint: 'Plan นี้ทำอะไร เข้าเมื่อไร วาง SL กับ TP อย่างไร',
+              },
+              {
+                field: 'situation',
+                label: 'สถานการณ์ที่ใช้',
+                hint: 'ใช้ตอนตลาดเป็นแบบไหน ดูจากกราฟอย่างไร เลือกตลาดไหน และตอนไหนไม่ควรใช้',
+              },
+            ] as const
+          ).map(({ field, label, hint }) => (
+            <label key={field} className="block text-[11px] font-semibold text-slate-300">
+              {label}
+              <textarea
+                rows={6}
+                maxLength={2000}
+                value={draft[field] ?? ''}
+                onChange={(e) => setDraft((p) => ({ ...p, [field]: e.target.value }))}
+                placeholder={hint}
+                className="mt-1 block w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-relaxed font-normal text-white focus:border-sky-500 focus:outline-none"
+              />
+            </label>
+          ))}
         </div>
       </section>
 

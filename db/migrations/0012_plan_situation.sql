@@ -1,0 +1,1 @@
+ALTER TABLE "master_plan_versions" ADD COLUMN "situation" text;

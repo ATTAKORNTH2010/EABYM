@@ -19,12 +19,13 @@ Responsive mobile & tablet web application focused on **EA configuration, Master
   - Toggle customer Plan access and Active/Suspended status live
 - **Setup Plan Cockpit (Admin only)**
   - Create, edit, clone and delete Master Plans on one screen with five sections (bays): plan identity & symbols, candlestick patterns, price action & multi-timeframe, indicators, and the day-trader risk gate
-  - Built-in library: 14 candlestick patterns, 3 multi-timeframe weight profiles and 11 indicators. The candlestick, price action and risk settings follow the knowledge docs in this repository: [Basic-Trade](Basic-Trade/KnowledgeBase.md) and [day-trader-skill](day-trader-skill/knowledge.md)
+  - Built-in library: 14 candlestick patterns, 3 multi-timeframe weight profiles and 12 indicators. The candlestick, price action and risk settings follow the knowledge docs in this repository: [Basic-Trade](Basic-Trade/KnowledgeBase.md) and [day-trader-skill](day-trader-skill/knowledge.md)
   - One indicator per Plan is the trigger that opens an order, and every other indicator that is on has to agree. The Cockpit spells the rules out, and does not save a Plan that could not open one
   - Shows the break-even win rate for the chosen R:R, and warns how many customers lose access before a Plan is deleted
   - New Plans appear in Admin Register, ready to be granted to customers
+  - Comes with ten Plans, each for a market of its own, from a fresh trend to a quiet Asian morning ([docs/strategy.md](docs/strategy.md#plan-ตั้งต้น-10-แบบ)). None of them has been tested for profit
 - **Trading by Plan**
-  - A customer picks a granted Plan and a market (Asia, London, New York, two in a row, or the whole week), and starts it on their own Exness account while that market is open
+  - A customer picks a granted Plan, with what it does and when to use it next to it, and a market (Asia, London, New York, two in a row, or the whole week), and starts it on their own Exness account while that market is open
   - It stops by itself when the market closes, and at any time by hand
   - Vercel Schedules and Queues have the running Plans checked seconds after a bar of the Plan's timeframe closes (M15, H1 or H4)
   - Shows every signal with its lot, stop loss and take profit, or the reason why it would not be an order. Recording only: no order is sent

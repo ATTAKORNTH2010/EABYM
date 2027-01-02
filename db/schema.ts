@@ -269,6 +269,8 @@ export const masterPlanVersions = pgTable(
     versionLabel: text().notNull(),
     subtitle: text().notNull(),
     description: text().notNull(),
+    /** The market it is for. Plans from before there was a place for it have none. */
+    situation: text(),
     masterName: text().notNull(),
     masterBadge: text().notNull(),
     style: text().notNull(),

@@ -2,6 +2,7 @@ import React from 'react';
 import { Award, ChevronDown, Sparkles } from 'lucide-react';
 import { formatDay } from '../../format';
 import type { CustomerData, CustomerPlan } from '../../types/api';
+import { PlanTexts } from '../common/PlanTexts';
 import { RiskBadge } from '../common/StatusBadge';
 
 const PlanCard: React.FC<{ plan: CustomerPlan }> = ({ plan }) => (
@@ -48,9 +49,9 @@ const PlanCard: React.FC<{ plan: CustomerPlan }> = ({ plan }) => (
         <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
         รายละเอียดแผน
       </summary>
-      <p className="mt-2 leading-relaxed break-words whitespace-pre-line text-slate-600 dark:text-slate-300">
-        {plan.description}
-      </p>
+      <div className="mt-2 space-y-2.5 text-slate-600 dark:text-slate-300">
+        <PlanTexts description={plan.description} situation={plan.situation} />
+      </div>
       {plan.indicators.length > 0 && (
         <>
           <p className="mt-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">

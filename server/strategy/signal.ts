@@ -250,6 +250,14 @@ const READINGS: Record<string, (view: View) => Reading> = {
       note: `ADX ${strength.toFixed(1)}`,
     };
   },
+
+  ADX_MAX({ chart, valueOf }) {
+    const strength = adx(chart.bars, valueOf('ADX_MAX', 'period'));
+    return {
+      passes: strength <= valueOf('ADX_MAX', 'maxThreshold'),
+      note: `ADX ${strength.toFixed(1)}`,
+    };
+  },
 };
 
 // ---------------------------------------------------------------- The plan as a whole

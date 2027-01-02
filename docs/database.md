@@ -54,6 +54,7 @@
 | Plan ที่เลือก, กำลังทำงานหรือหยุด, เริ่มเมื่อ | `ea_settings`: `master_plan_id`, `status`, `started_at` |
 | ค่าของ Plan ที่ใช้อยู่, ตลาดที่เลือก (`session_filter`) | `ea_config_snapshots` หนึ่งแถวต่อการกดเริ่มหนึ่งครั้ง `ea_settings.synced_config_id` ชี้ไปที่แถวของครั้งล่าสุด |
 | ตรวจล่าสุด, เหตุผลที่ตรวจไม่ได้ | `ea_settings`: `checked_at`, `check_note` |
+| คำจำกัดความ, สถานการณ์ที่ใช้ | `master_plan_versions`: `description`, `situation` (ว่างได้ Plan ที่สร้างก่อนมีช่องนี้จะไม่มี) |
 | สัญญาณล่าสุด | `plan_signals` หนึ่งแถวต่อบัญชี คู่เงิน และแท่ง มีค่าของออเดอร์ครบเมื่อเข้าเงื่อนไข ไม่อย่างนั้นมีเหตุผลแทน |
 
 ### การแจ้งเตือน
@@ -100,6 +101,8 @@
 | BAY 05 Risk Gate | `cockpit` ส่วน Lot, ความเสี่ยงต่อไม้ และจำนวนออเดอร์อยู่ใน `default_lot`, `default_risk_percent`, `default_max_orders` |
 | HASH | `master_plan_versions.config_hash` |
 | ลบ Plan | `master_plans.archived_at` |
+
+[Plan ตั้งต้น 10 แบบ](strategy.md#plan-ตั้งต้น-10-แบบ)มากับ [0013_market_plans.sql](../db/migrations/0013_market_plans.sql) ทั้ง Production และ Preview ยังไม่มีลูกค้าคนไหนได้สิทธิ์ และไม่ได้เป็นค่าเริ่มต้นของแพ็กเกจไหน หลังจากนั้นแก้หรือลบใน Cockpit ได้เหมือน Plan อื่น `npm run db:seed` ล้าง Plan ใน Preview แล้วรันไฟล์นี้ซ้ำเพื่อใส่กลับ
 
 ### ค่าที่ไม่ได้เก็บ
 

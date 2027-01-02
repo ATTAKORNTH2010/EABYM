@@ -80,6 +80,7 @@ const inputOf = (plan: Strategy, changes: Partial<PlanInput> = {}): PlanInput =>
   monthlyReturnRange: '-',
   minCapitalUsd: 0,
   description: 'ทดสอบ',
+  situation: null,
   defaultLot: 0.01,
   defaultRiskPercent: 1,
   defaultMaxOrders: 1,
