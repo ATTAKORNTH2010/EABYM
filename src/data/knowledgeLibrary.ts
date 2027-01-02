@@ -25,6 +25,7 @@ export const STRATEGY_STYLES = [
   'Momentum Scalping',
   'Swing Trend Following',
   'Opening-Range Breakout (ORB)',
+  'Mean Reversion',
   'Mean Reversion Grid',
   'Range Box Trading',
 ] as const;
@@ -449,6 +450,37 @@ export const KNOWLEDGE_INDICATOR_LIBRARY: KnowledgeIndicatorTemplate[] = [
     ],
   },
   {
+    // Apart from ADX: one more setting there would make planProblems() refuse the plans that have it
+    id: 'ind-adx-max',
+    code: 'ADX_MAX',
+    name: 'ADX Sideway Filter',
+    source: 'Classic',
+    description: 'หลีกเลี่ยงการเปิดออเดอร์ในกรอบเมื่อตลาดเริ่มมีเทรนด์',
+    defaultCategory: 'addon',
+    passes: 'ADX ไม่เกินขั้นสูงสุด (เกณฑ์เดียวกันทั้ง BUY และ SELL)',
+    params: [
+      {
+        key: 'period',
+        label: 'ADX Period',
+        value: 14,
+        defaultValue: 14,
+        min: 7,
+        max: 28,
+        step: 1,
+      },
+      {
+        key: 'maxThreshold',
+        label: 'ขั้นสูงสุดความแรงเทรนด์ (Max ADX)',
+        value: 25,
+        defaultValue: 25,
+        min: 12,
+        max: 40,
+        step: 1,
+        recommendedRange: [20, 28],
+      },
+    ],
+  },
+  {
     id: 'ind-bb',
     code: 'BB',
     name: 'Bollinger Bands Volatility',
@@ -643,6 +675,12 @@ export function planProblems({
   }
   if (valueOf('MACD', 'fast') >= valueOf('MACD', 'slow')) {
     problems.push('MACD: Fast EMA ต้องใช้จำนวนแท่งน้อยกว่า Slow EMA (BAY 04)');
+  }
+  if (
+    valueOf('ADX', 'period') === valueOf('ADX_MAX', 'period') &&
+    valueOf('ADX', 'minThreshold') > valueOf('ADX_MAX', 'maxThreshold')
+  ) {
+    problems.push('ADX: ขั้นต่ำสูงกว่าขั้นสูงสุดของ ADX_MAX จึงไม่มีวันผ่านทั้งคู่ (BAY 04)');
   }
 
   if (trigger === 'CANDLE' && candlestick.patterns.length === 0) {

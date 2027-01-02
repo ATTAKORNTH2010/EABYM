@@ -42,6 +42,8 @@ test('each problem is found, with where to fix it', () => {
     ['a trigger as a filter', planOf('EMA', ['EMA', 'CANDLE']), null, /CANDLE ใช้เป็นตัวกรองไม่ได้/],
     ['EMA the wrong way round', planOf('EMA', ['EMA']), (plan) => setTo(plan, 'EMA', 'fastPeriod', 21), /EMA: เส้นเร็ว/],
     ['MACD the wrong way round', planOf('EMA', ['EMA', 'MACD']), (plan) => setTo(plan, 'MACD', 'slow', 12), /MACD: Fast EMA/],
+    ['ADX and ADX_MAX that never agree', planOf('EMA', ['EMA', 'ADX', 'ADX_MAX']), (plan) => setTo(plan, 'ADX', 'minThreshold', 26), /ADX: ขั้นต่ำสูงกว่า/],
+    ['the same, over another period', planOf('EMA', ['EMA', 'ADX', 'ADX_MAX']), (plan) => (setTo(plan, 'ADX', 'minThreshold', 26), setTo(plan, 'ADX', 'period', 7)), null],
     ['no candlestick pattern', planOf('CANDLE', ['CANDLE']), ({ cockpit }) => (cockpit.candlestick.patterns = []), /BAY 02/],
     ['no candle for the zones', planOf('SR_ZONE', ['SR_ZONE']), ({ cockpit }) => Object.assign(cockpit.priceAction, { pinBarEnabled: false, engulfingAtZoneEnabled: false }), /BAY 03/],
     ['ORB on a large timeframe', planOf('ORB', ['ORB'], 'opposite_range'), null, /M5 และ M15 เท่านั้น \(BAY 01\)/],
@@ -60,7 +62,7 @@ test('each problem is found, with where to fix it', () => {
 });
 
 test('a plan without problems can always be read', () => {
-  const filters = ['PA_MTF', 'SR_ZONE', 'EMA', 'MACD', 'RSI', 'STOCH', 'BB', 'ADX', 'ATR'];
+  const filters = ['PA_MTF', 'SR_ZONE', 'EMA', 'MACD', 'RSI', 'STOCH', 'BB', 'ADX', 'ADX_MAX', 'ATR'];
   const markets = new Map(
     ['MN', 'W1', 'D1', 'H4', 'H1', 'M15', 'M5'].map((tf, i) => [tf, randomBars(200, 81 + i, tf)])
   );

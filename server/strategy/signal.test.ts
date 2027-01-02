@@ -127,6 +127,7 @@ const PASSES: Record<string, (bars: Bar[]) => [buy: boolean, sell: boolean]> = {
     return [nth(bars, 1).close <= upper, nth(bars, 1).close >= lower];
   },
   ADX: (bars) => [adx(bars, 14) >= 22, adx(bars, 14) >= 22],
+  ADX_MAX: (bars) => [adx(bars, 14) <= 25, adx(bars, 14) <= 25],
 };
 const closesOf = (bars: Bar[]) => bars.map((bar) => bar.close);
 const crossing = ([last, now]: number[]): [boolean, boolean] => [
@@ -169,7 +170,7 @@ test('indicators with numbers open and pass by their rules, on both sides', () =
     }
   }
   // Every one of them opened both ways, let both ways pass, and stopped both ways
-  assert.equal(seen.size, 5 * 2 + 6 * 4, [...seen].sort().join(', '));
+  assert.equal(seen.size, 5 * 2 + 7 * 4, [...seen].sort().join(', '));
 });
 
 test('RSI turns its two limits around for a SELL', () => {
